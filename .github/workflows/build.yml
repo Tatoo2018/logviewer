@@ -47,7 +47,7 @@ jobs:
           cp logviewer-servlet/build/libs/*.war "${BRANCH_STAGING_DIR}/downloads/"
           cp logviewer-testluncher/build/libs/*.jar "${BRANCH_STAGING_DIR}/downloads/"
 
-          touch "${{ env.STAGING_DIR }}/.nojekyll"
+          touch "${BRANCH_STAGING_DIR}/.nojekyll"
 
       - name: Create Info HTML for Browser Access
         run: |

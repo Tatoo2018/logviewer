@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>{{REPO_NAME}} Portal</title>
+  <title>{{REPO_NAME}} ({{BRANCH_NAME}}) Portal</title>
   <style>
     :root {
       --bg: #c9ffbe;
@@ -53,6 +53,21 @@
       margin: 0;
       font-size: 1.6rem;
       letter-spacing: -0.01em;
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+
+    .branch-badge {
+      display: inline-block;
+      padding: 2px 10px;
+      border-radius: 999px;
+      font-size: 0.85rem;
+      font-weight: 700;
+      background: var(--accent-soft);
+      color: var(--text);
+      border: 1px solid var(--border);
     }
 
     .hero p {
@@ -64,6 +79,9 @@
     .repo-meta {
       font-size: 0.85rem;
       color: var(--muted);
+      display: flex;
+      flex-wrap: wrap;
+      gap: 16px;
     }
 
     .repo-meta a {
@@ -169,15 +187,20 @@
 <div class="container">
   <header class="hero">
     <div class="hero-top">
-      <h1>{{REPO_NAME}}</h1>
-      <a class="btn" href="{{REPO_URL}}" target="_blank" rel="noopener noreferrer">GitHubリポジトリ</a>
+      <h1>
+        <span>{{REPO_NAME}}</span>
+        <span class="branch-badge">Branch: {{BRANCH_NAME}}</span>
+      </h1>
+      <a class="btn" href="{{REPO_URL}}" target="_blank" rel="noopener noreferrer">GitHubプロジェクト</a>
     </div>
     <p>
-      巨大ログファイルの効率的な参照・検索を行うログビューアプロジェクトの公開ポータルです。
-      API仕様書（Javadoc）とビルド済みの成果物（JAR / WAR）をまとめています。
+      このページは <strong>{{BRANCH_NAME}}</strong> ブランチの公開ポータルです。
+      巨大ログファイルの効率的な参照・検索を行うログビューアの Javadoc とビルド成果物（JAR / WAR）を掲載しています。
     </p>
     <div class="repo-meta">
-      管理リポジトリ: <a href="{{REPO_URL}}" target="_blank" rel="noopener noreferrer">{{GITHUB_REPO}}</a>
+      <span>対象ブランチ: <strong>{{BRANCH_NAME}}</strong></span>
+      <span>ブランチトップ: <a href="./index.html">{{HOME_URL}}</a></span>
+      <span>GitHubプロジェクト: <a href="{{REPO_URL}}" target="_blank" rel="noopener noreferrer">{{REPO_URL}}</a></span>
     </div>
   </header>
 
@@ -222,8 +245,9 @@
   </section>
 
   <footer class="footer">
-    <div>GitHub Repository: <a href="{{REPO_URL}}" target="_blank" rel="noopener noreferrer">{{REPO_URL}}</a></div>
-    <div>GitHub Pages Site: <a href="{{HOME_URL}}">{{HOME_URL}}</a></div>
+    <div>現在のブランチページ ({{BRANCH_NAME}}): <a href="./index.html">{{HOME_URL}}</a></div>
+    <div>GitHubプロジェクト: <a href="{{REPO_URL}}" target="_blank" rel="noopener noreferrer">{{REPO_URL}}</a></div>
+    <div>ポータルTOP: <a href="../">../</a></div>
   </footer>
 </div>
 </body>
