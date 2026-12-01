@@ -1611,7 +1611,7 @@
                     mode: requestMode,
                     startOffset: String(cursorOffset),
                     chunkBytes: String(reqChunk)
-                }, { includeBaseline: !isFirstStep });
+                }, { includeBaseline: true });
 
                 if (isFirstStep) {
                     syncBaselineFromResponse(data, { force: true });
@@ -1737,7 +1737,7 @@
                         chunkBytes: String(reqChunk)
                     };
 
-                const data = await callSliceApi(params, { includeBaseline: !isFirstStep });
+                const data = await callSliceApi(params, { includeBaseline: true });
 
                 if (isFirstStep) {
                     syncBaselineFromResponse(data, { force: true });

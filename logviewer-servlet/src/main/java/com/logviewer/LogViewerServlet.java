@@ -11,13 +11,17 @@ import jakarta.servlet.http.HttpServlet;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.channels.SeekableByteChannel;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.util.Collections;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
 
 @WebServlet("/api/log")
 public class LogViewerServlet extends HttpServlet {
@@ -27,6 +31,8 @@ public class LogViewerServlet extends HttpServlet {
     public static final long DEFAULT_CHUNK_BYTES = ONE_MB;
     public static final long MIN_CHUNK_BYTES = 1L;
     public static final long MAX_CHUNK_BYTES = 2L * ONE_MB;
+
+    private static final ObjectMapper JSON_MAPPER = new ObjectMapper();
 
     private static volatile Map<String, Path> configuredTargets = Collections.emptyMap();
     private volatile Map<String, Path> logTargets = Collections.emptyMap();
@@ -142,7 +148,7 @@ public class LogViewerServlet extends HttpServlet {
             }
         } catch (IllegalArgumentException e) {
             resp.setStatus(HttpServletResponse.SC_BAD_REQUEST);
-            resp.getWriter().write("{\"error\":\"" + escapeJson(e.getMessage()) + "\"}");
+            resp.getWriter().write(toJson(new ErrorResponse(e.getMessage())));
         }
     }
 
@@ -330,20 +336,17 @@ public class LogViewerServlet extends HttpServlet {
             FileSnapshot snapshot,
             long totalLines
     ) {
-        FileSnapshot snap = (snapshot != null) ? snapshot : FileSnapshot.empty();
-        String snapHash = (snap.hash() != null) ? snap.hash() : "";
-        int snapBytes = (snap.byteLengthWhenMemorized() != null) ? snap.byteLengthWhenMemorized() : 0;
-        long snapSize = (snap.fileSizeWhenMemorized() != null) ? snap.fileSizeWhenMemorized() : 0L;
-        return "{"
-                + "\"replaced\":false,"
-                + "\"target\":\"" + escapeJson(targetId) + "\","
-                + "\"exists\":true,"
-                + "\"fileSize\":" + currentFileSize + ","
-                + "\"totalLines\":" + totalLines + ","
-                + "\"snapshotSize\":" + snapSize + ","
-                + "\"snapshotHash\":\"" + escapeJson(snapHash) + "\","
-                + "\"snapshotHashBytes\":" + snapBytes
-                + "}";
+        SnapshotMeta meta = SnapshotMeta.from(snapshot);
+        return toJson(new SizeResponse(
+                false,
+                targetId,
+                true,
+                currentFileSize,
+                totalLines,
+                meta.snapshotSize(),
+                meta.snapshotHash(),
+                meta.snapshotHashBytes()
+        ));
     }
 
     private String requireTargetId(HttpServletRequest req) {
@@ -499,88 +502,100 @@ public class LogViewerServlet extends HttpServlet {
             long currentFileSize,
             FileSnapshot freshSnapshot
     ) {
-        FileSnapshot snap = (freshSnapshot != null) ? freshSnapshot : FileSnapshot.empty();
-        String snapHash = (snap.hash() != null) ? snap.hash() : "";
-        int snapBytes = (snap.byteLengthWhenMemorized() != null) ? snap.byteLengthWhenMemorized() : 0;
-        long snapSize = (snap.fileSizeWhenMemorized() != null) ? snap.fileSizeWhenMemorized() : 0L;
-        return "{"
-                + "\"replaced\":true,"
-                + "\"reason\":\"" + escapeJson(reason) + "\","
-                + "\"target\":\"" + escapeJson(targetId) + "\","
-                + "\"fileSize\":" + currentFileSize + ","
-                + "\"snapshotSize\":" + snapSize + ","
-                + "\"snapshotHash\":\"" + escapeJson(snapHash) + "\","
-                + "\"snapshotHashBytes\":" + snapBytes
-                + "}";
+        SnapshotMeta meta = SnapshotMeta.from(freshSnapshot);
+        return toJson(new ReplacedResponse(
+                true,
+                reason,
+                targetId,
+                currentFileSize,
+                meta.snapshotSize(),
+                meta.snapshotHash(),
+                meta.snapshotHashBytes()
+        ));
     }
 
     private static String buildTargetListJson(Map<String, Path> targets) throws IOException {
-        StringBuilder sb = new StringBuilder();
-        sb.append("{\"targets\":[");
-        boolean first = true;
+        List<TargetEntry> items = new java.util.ArrayList<>(targets.size());
         for (Map.Entry<String, Path> entry : targets.entrySet()) {
-            if (!first) {
-                sb.append(",");
-            }
-            first = false;
             String id = entry.getKey();
             Path path = entry.getValue();
             boolean exists = Files.isRegularFile(path);
-            long size = 0L;
-            if (exists) {
-                size = Files.size(path);
-            }
-            sb.append("{")
-                    .append("\"id\":\"").append(escapeJson(id)).append("\",")
-                    .append("\"label\":\"").append(escapeJson(id)).append("\",")
-                    .append("\"exists\":").append(exists).append(",")
-                    .append("\"sizeBytes\":").append(size)
-                    .append("}");
+            long size = exists ? Files.size(path) : 0L;
+            items.add(new TargetEntry(id, id, exists, size));
         }
-        sb.append("]}");
-        return sb.toString();
+        return toJson(new TargetListResponse(items));
     }
 
     private static String toSliceJson(SliceResponseData data, long currentFileSize) {
         LogSlice slice = data.slice();
-        FileSnapshot snap = (data.snapshot() != null) ? data.snapshot() : FileSnapshot.empty();
-        String snapHash = (snap.hash() != null) ? snap.hash() : "";
-        int snapBytes = (snap.byteLengthWhenMemorized() != null) ? snap.byteLengthWhenMemorized() : 0;
-        long snapSize = (snap.fileSizeWhenMemorized() != null) ? snap.fileSizeWhenMemorized() : 0L;
-        return "{"
-                + "\"replaced\":false,"
-                + "\"content\":\"" + escapeJson(slice.content()) + "\","
-                + "\"startOffset\":" + slice.startOffset() + ","
-                + "\"endOffset\":" + slice.endOffset() + ","
-                + "\"startLineNumber\":" + slice.startLineNumber() + ","
-                + "\"fileSize\":" + currentFileSize + ","
-                + "\"snapshotSize\":" + snapSize + ","
-                + "\"snapshotHash\":\"" + escapeJson(snapHash) + "\","
-                + "\"snapshotHashBytes\":" + snapBytes
-                + "}";
+        SnapshotMeta meta = SnapshotMeta.from(data.snapshot());
+        return toJson(new SliceResponse(
+                false,
+                slice.content(),
+                slice.startOffset(),
+                slice.endOffset(),
+                slice.startLineNumber(),
+                currentFileSize,
+                meta.snapshotSize(),
+                meta.snapshotHash(),
+                meta.snapshotHashBytes()
+        ));
     }
 
-    private static String escapeJson(String s) {
-        StringBuilder sb = new StringBuilder(s.length() + 16);
-        for (int i = 0; i < s.length(); i++) {
-            char c = s.charAt(i);
-            switch (c) {
-                case '"' -> sb.append("\\\"");
-                case '\\' -> sb.append("\\\\");
-                case '\b' -> sb.append("\\b");
-                case '\f' -> sb.append("\\f");
-                case '\n' -> sb.append("\\n");
-                case '\r' -> sb.append("\\r");
-                case '\t' -> sb.append("\\t");
-                default -> {
-                    if (c < 0x20) {
-                        sb.append(String.format("\\u%04x", (int) c));
-                    } else {
-                        sb.append(c);
-                    }
-                }
-            }
+    private static String toJson(Object value) {
+        try {
+            return JSON_MAPPER.writeValueAsString(value);
+        } catch (JacksonException e) {
+            throw new RuntimeException(e);
         }
-        return sb.toString();
     }
+
+    private record SnapshotMeta(long snapshotSize, String snapshotHash, int snapshotHashBytes) {
+        static SnapshotMeta from(FileSnapshot snapshot) {
+            FileSnapshot snap = (snapshot != null) ? snapshot : FileSnapshot.empty();
+            long size = (snap.fileSizeWhenMemorized() != null) ? snap.fileSizeWhenMemorized() : 0L;
+            String hash = (snap.hash() != null) ? snap.hash() : "";
+            int bytes = (snap.byteLengthWhenMemorized() != null) ? snap.byteLengthWhenMemorized() : 0;
+            return new SnapshotMeta(size, hash, bytes);
+        }
+    }
+
+    private record ErrorResponse(String error) {}
+
+    private record TargetEntry(String id, String label, boolean exists, long sizeBytes) {}
+
+    private record TargetListResponse(List<TargetEntry> targets) {}
+
+    private record SizeResponse(
+            boolean replaced,
+            String target,
+            boolean exists,
+            long fileSize,
+            long totalLines,
+            long snapshotSize,
+            String snapshotHash,
+            int snapshotHashBytes
+    ) {}
+
+    private record ReplacedResponse(
+            boolean replaced,
+            String reason,
+            String target,
+            long fileSize,
+            long snapshotSize,
+            String snapshotHash,
+            int snapshotHashBytes
+    ) {}
+
+    private record SliceResponse(
+            boolean replaced,
+            String content,
+            long startOffset,
+            long endOffset,
+            long startLineNumber,
+            long fileSize,
+            long snapshotSize,
+            String snapshotHash,
+            int snapshotHashBytes
+    ) {}
 }

@@ -4,9 +4,10 @@ plugins {
     id("application")
 }
 
-
 version = "1.0-SNAPSHOT"
 val tomcatVersion = "11.0.29"
+val jacksonVersion = "3.1.9"
+
 repositories {
     mavenCentral()
 }
@@ -20,6 +21,8 @@ java {
 dependencies {
     implementation(project(":logviewer-core"))
     implementation("org.apache.tomcat.embed:tomcat-embed-core:${tomcatVersion}")
+    implementation("tools.jackson.core:jackson-databind:${jacksonVersion}")
+
     testImplementation(platform("org.junit:junit-bom:6.0.0"))
     testImplementation("org.junit.jupiter:junit-jupiter")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
