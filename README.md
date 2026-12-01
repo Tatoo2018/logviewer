@@ -12,8 +12,8 @@ GitHub Pages で Javadoc とビルド成果物（JAR / WAR）を公開してい�
 | 対象 | URL | 公開内容・位置づけ（Javadoc / JAR / WAR） |
 | :--- | :--- | :--- |
 | **ポータルTOP** | [https://tatoo2018.github.io/logviewer/](https://tatoo2018.github.io/logviewer/) | プロジェクト概要、GitHub リポジトリ案内、各ブランチページへの入口 |
-| **main ブランチ** | [https://tatoo2018.github.io/logviewer/main/](https://tatoo2018.github.io/logviewer/main/) | 安定版・リリース基準 |
-| **develop ブランチ** | [https://tatoo2018.github.io/logviewer/develop/](https://tatoo2018.github.io/logviewer/develop/) | 開発中の最新状態 |
+| **main** | [https://tatoo2018.github.io/logviewer/main/](https://tatoo2018.github.io/logviewer/main/) | 安定版・リリース基準 |
+| **develop** | [https://tatoo2018.github.io/logviewer/develop/](https://tatoo2018.github.io/logviewer/develop/) | 開発中の最新状態 |
 
 各ブランチのページから `logviewer-core` の Javadoc 閲覧や、ビルド済みの JAR / WAR ファイルのダウンロードが可能です。
 
