@@ -587,8 +587,14 @@ public class LogViewerServerSwingApp extends JFrame {
     }
 
     private static Path prepareTempWebApp() throws IOException {
-        Path sourceIndexHtml = resolveSourceIndexHtml();
         Path docBase = Files.createTempDirectory("tomcat-webapp-");
+        try (var in = LogViewerServerSwingApp.class.getResourceAsStream("/webapp/index.html")) {
+            if (in != null) {
+                Files.copy(in, docBase.resolve("index.html"), StandardCopyOption.REPLACE_EXISTING);
+                return docBase;
+            }
+        }
+        Path sourceIndexHtml = resolveSourceIndexHtml();
         Files.copy(sourceIndexHtml, docBase.resolve("index.html"), StandardCopyOption.REPLACE_EXISTING);
         return docBase;
     }
@@ -603,7 +609,7 @@ public class LogViewerServerSwingApp extends JFrame {
                 return candidate.toAbsolutePath().normalize();
             }
         }
-        throw new IOException("index.html not found in webapp directories: " + candidates);
+        throw new IOException("index.html not found in classpath (/webapp/index.html) or webapp directories: " + candidates);
     }
 
     private void stopTomcatAsync() {
