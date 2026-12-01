@@ -41,13 +41,17 @@ logviewerpj/
 
 ### 1. 組み込み Tomcat で起動する（`:logviewer-servlet`）
 
+起動後URL: [http://localhost:8080/](http://localhost:8080/)
+
 ```bash
 ./gradlew :logviewer-servlet:run
 ```
 
 IntelliJ IDEA を使用する場合は、`.run/` 配下の共有実行構成（`logviewerpj [:logviewer-servlet:run]`）をツールバーから選択して実行できます。
 
-### 2. Swing ランチャーから起動する（`:logviewer-testluncher`）
+### 2. Swing ランチャーから起動する(動作確認用)（`:logviewer-testluncher`）
+
+![テスト用ランチャー](doc/images/image2.png)
 
 ビルド済みの実行可能 JAR を直接起動します。
 
