@@ -5,6 +5,16 @@ Java ベースのログ閲覧アプリケーションです。コア処理、サ
 
 ![WEB画面](doc/images/image1.png)
 
+## ドキュメント・ビルド成果物（GitHub Pages）
+
+GitHub Pages で Javadoc とビルド成果物（JAR / WAR）を公開しています。
+
+- **ポータルTOP**: [https://tatoo2018.github.io/logviewer/](https://tatoo2018.github.io/logviewer/)
+- **main ブランチ**: [https://tatoo2018.github.io/logviewer/main/](https://tatoo2018.github.io/logviewer/main/)（安定版・リリース基準の Javadoc および JAR / WAR 成果物）
+- **develop ブランチ**: [https://tatoo2018.github.io/logviewer/develop/](https://tatoo2018.github.io/logviewer/develop/)（開発中の最新状態を反映した Javadoc および JAR / WAR 成果物）
+
+各ブランチのページから `logviewer-core` の Javadoc 閲覧や、ビルド済みの JAR / WAR ファイルのダウンロードが可能です。
+
 ## プロジェクト構成
 
 ```text
