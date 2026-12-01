@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - main
+      - develop
 
 permissions:
   contents: write
@@ -26,44 +27,53 @@ jobs:
 
       - name: Build artifacts and generate Javadoc
         run: |
+          chmod +x gradlew
           ./gradlew :logviewer-core:jar :logviewer-core:javadoc \
                     :logviewer-servlet:war \
                     :logviewer-testluncher:jar
 
       - name: Prepare staging directory
         run: |
+          BRANCH_NAME="${{ github.ref_name }}"
+          BRANCH_STAGING_DIR="${{ env.STAGING_DIR }}/${BRANCH_NAME}"
+
           rm -rf "${{ env.STAGING_DIR }}"
-          mkdir -p "${{ env.STAGING_DIR }}/javadoc"
-          mkdir -p "${{ env.STAGING_DIR }}/downloads"
+          mkdir -p "${BRANCH_STAGING_DIR}/javadoc"
+          mkdir -p "${BRANCH_STAGING_DIR}/downloads"
 
-          cp -r logviewer-core/build/docs/javadoc/. "${{ env.STAGING_DIR }}/javadoc/"
+          cp -r logviewer-core/build/docs/javadoc/. "${BRANCH_STAGING_DIR}/javadoc/"
 
-          cp logviewer-core/build/libs/*.jar "${{ env.STAGING_DIR }}/downloads/"
-          cp logviewer-servlet/build/libs/*.war "${{ env.STAGING_DIR }}/downloads/"
-          cp logviewer-testluncher/build/libs/*.jar "${{ env.STAGING_DIR }}/downloads/"
+          cp logviewer-core/build/libs/*.jar "${BRANCH_STAGING_DIR}/downloads/"
+          cp logviewer-servlet/build/libs/*.war "${BRANCH_STAGING_DIR}/downloads/"
+          cp logviewer-testluncher/build/libs/*.jar "${BRANCH_STAGING_DIR}/downloads/"
 
           touch "${{ env.STAGING_DIR }}/.nojekyll"
 
       - name: Create Info HTML for Browser Access
         run: |
+          BRANCH_NAME="${{ github.ref_name }}"
+          BRANCH_STAGING_DIR="${{ env.STAGING_DIR }}/${BRANCH_NAME}"
           REPO_NAME=$(echo "${{ github.repository }}" | cut -d'/' -f2)
-          HOME_URL="https://${{ github.repository_owner }}.github.io/${REPO_NAME}/"
+          REPO_URL="${{ github.server_url }}/${{ github.repository }}"
+          HOME_URL="https://${{ github.repository_owner }}.github.io/${REPO_NAME}/${BRANCH_NAME}/"
           JAVADOC_URL="${HOME_URL}javadoc/"
           DOWNLOADS_URL="${HOME_URL}downloads/"
           TEMPLATE_PATH=".github/workflows/templates/ghpages-index.html"
-          TARGET_PATH="${{ env.STAGING_DIR }}/index.html"
+          TARGET_PATH="${BRANCH_STAGING_DIR}/index.html"
 
           cp "$TEMPLATE_PATH" "$TARGET_PATH"
-          sed -i "s|{{REPO_NAME}}|$REPO_NAME|g" "$TARGET_PATH"
-          sed -i "s|{{HOME_URL}}|$HOME_URL|g" "$TARGET_PATH"
-          sed -i "s|{{JAVADOC_URL}}|$JAVADOC_URL|g" "$TARGET_PATH"
-          sed -i "s|{{DOWNLOADS_URL}}|$DOWNLOADS_URL|g" "$TARGET_PATH"
+          sed -i "s|{{BRANCH_NAME}}|${BRANCH_NAME//|/\\|}|g" "$TARGET_PATH"
+          sed -i "s|{{REPO_NAME}}|${REPO_NAME//|/\\|}|g" "$TARGET_PATH"
+          sed -i "s|{{REPO_URL}}|${REPO_URL//|/\\|}|g" "$TARGET_PATH"
+          sed -i "s|{{HOME_URL}}|${HOME_URL//|/\\|}|g" "$TARGET_PATH"
+          sed -i "s|{{JAVADOC_URL}}|${JAVADOC_URL//|/\\|}|g" "$TARGET_PATH"
+          sed -i "s|{{DOWNLOADS_URL}}|${DOWNLOADS_URL//|/\\|}|g" "$TARGET_PATH"
 
       - name: Deploy to GitHub Pages
         uses: JamesIves/github-pages-deploy-action@v4
         with:
-          folder: ${{ env.STAGING_DIR }}
+          folder: ${{ env.STAGING_DIR }}/${{ github.ref_name }}
           branch: gh-pages
-          target-folder: .
+          target-folder: ${{ github.ref_name }}
           clean: false
           single-commit: true
