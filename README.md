@@ -82,6 +82,8 @@ Deploy `logviewer-servlet/build/libs/logviewer-servlet-1.0-SNAPSHOT.war` (genera
 
 ---
 
+# LogViewer (`logviewerpj`)
+
 開発中ベータ版
 Java ベースのログ閲覧アプリケーションです。コア処理、サーブレット（WAR / 組み込み Tomcat 実行）、および Swing ランチャーの 3 つのサブプロジェクトで構成された Gradle マルチプロジェクトです。
 
