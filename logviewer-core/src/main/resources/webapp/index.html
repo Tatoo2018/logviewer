@@ -1,0 +1,2368 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Log Viewer</title>
+    <style>
+        body {
+            font-family: system-ui, -apple-system, sans-serif;
+            margin: 20px;
+            background: #323232;
+            color: #f2f2f2;
+        }
+        h2 {
+            margin: 0 0 14px 0;
+            font-size: 18px;
+            font-weight: 600;
+            color: #ffffff;
+        }
+        .toolbar-row {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px 14px;
+            align-items: center;
+            margin-bottom: 10px;
+        }
+        .toolbar-row:last-child {
+            margin-bottom: 0;
+        }
+        .editor-top-bar {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: space-between;
+            align-items: center;
+            gap: 10px 14px;
+            margin-bottom: 6px;
+        }
+        .editor-options-inline {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 14px;
+            align-items: center;
+        }
+        .editor-corner-actions {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            align-items: center;
+        }
+        .editor-bottom-bar {
+            display: flex;
+            justify-content: flex-end;
+            align-items: center;
+            margin-top: 6px;
+            margin-bottom: 10px;
+        }
+        label {
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            font-size: 13px;
+            color: #e0e0e0;
+        }
+        .checkbox-label {
+            cursor: pointer;
+            user-select: none;
+        }
+        input[type="checkbox"] {
+            accent-color: #ffffff;
+            width: 15px;
+            height: 15px;
+            cursor: pointer;
+        }
+        input[type="color"] {
+            background: #1c1c1c;
+            border: 1px solid #666666;
+            border-radius: 4px;
+            padding: 1px 2px;
+            width: 34px;
+            height: 26px;
+            cursor: pointer;
+        }
+        select,
+        input[type="number"],
+        input[type="text"] {
+            background: #1c1c1c;
+            color: #ffffff;
+            border: 1px solid #666666;
+            border-radius: 4px;
+            padding: 5px 7px;
+            font-size: 13px;
+            font-variant-numeric: tabular-nums;
+        }
+        input[type="number"] {
+            width: 68px;
+        }
+        input#maxTokenLineLengthInput {
+            width: 92px;
+        }
+        input#seekOffsetInput,
+        input#seekLineInput {
+            width: 112px;
+            min-width: 112px;
+            font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+        }
+        .seek-field-label {
+            display: inline-block;
+            width: 68px;
+            min-width: 68px;
+            color: #e0e0e0;
+            font-size: 12px;
+            text-align: right;
+        }
+        input.tag-pattern-input {
+            width: 160px;
+            font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+        }
+        button {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            background: #080808;
+            color: #ffffff;
+            border: 1px solid #9e9e9e;
+            border-radius: 6px;
+            padding: 4px 10px;
+            cursor: pointer;
+            font-size: 13px;
+            white-space: nowrap;
+        }
+        button:hover:not(:disabled) {
+            background: #ffffff;
+            color: #111111;
+            border-color: #ffffff;
+        }
+        button:disabled {
+            background: #181818;
+            color: #666666;
+            border-color: #383838;
+            cursor: not-allowed;
+        }
+        button.is-active-toggle {
+            background: #1f4e2b;
+            color: #b7f5c6;
+            border-color: #4caf68;
+        }
+        button.is-active-toggle:hover:not(:disabled) {
+            background: #2b6b3b;
+            color: #ffffff;
+            border-color: #7ee787;
+        }
+        button.gear-open {
+            background: #243b55;
+            color: #d8ebff;
+            border-color: #6ea8fe;
+        }
+        .spinner {
+            display: inline-block;
+            width: 12px;
+            height: 12px;
+            border: 2px solid currentColor;
+            border-right-color: transparent;
+            border-radius: 50%;
+            animation: spin 0.8s linear infinite;
+            flex-shrink: 0;
+        }
+        @keyframes spin {
+            to {
+                transform: rotate(360deg);
+            }
+        }
+        .status-note {
+            font-size: 12px;
+            color: #e0e0e0;
+            margin-bottom: 6px;
+            min-height: 1.4em;
+            font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+            font-variant-numeric: tabular-nums;
+            text-align: right;
+        }
+        .meta {
+            background: #242424;
+            border: 1px solid #4a4a4a;
+            border-radius: 4px;
+            padding: 8px 12px;
+            margin-top: 8px;
+            font-size: 12px;
+            color: #e6e6e6;
+            font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+            font-variant-numeric: tabular-nums;
+            line-height: 1.45;
+            overflow-x: auto;
+        }
+        .meta-row {
+            display: flex;
+            flex-wrap: nowrap;
+            align-items: center;
+            gap: 10px;
+            padding: 2px 0;
+            white-space: nowrap;
+        }
+        .meta-row + .meta-row {
+            border-top: 1px solid #353535;
+            margin-top: 3px;
+            padding-top: 5px;
+        }
+        .meta-label {
+            color: #a8a8a8;
+            width: 112px;
+            min-width: 112px;
+            flex-shrink: 0;
+        }
+        .meta-value {
+            color: #ffffff;
+            display: inline-block;
+            flex-shrink: 0;
+        }
+        .meta-value--range {
+            width: 360px;
+            min-width: 360px;
+        }
+        .meta-value--total-bytes {
+            width: 200px;
+            min-width: 200px;
+        }
+        .meta-value--total-lines {
+            width: 160px;
+            min-width: 160px;
+        }
+        .meta-position-box {
+            display: inline-flex;
+            flex-wrap: nowrap;
+            align-items: center;
+            gap: 8px;
+            flex-shrink: 0;
+        }
+        input[type="range"].pos-slider {
+            width: 200px;
+            min-width: 200px;
+            accent-color: #ffffff;
+            cursor: pointer;
+            margin: 0;
+        }
+        input[type="range"].pos-slider:disabled {
+            opacity: 0.45;
+            cursor: not-allowed;
+        }
+        .meta-position-hint {
+            color: #bdbdbd;
+            font-size: 11px;
+            width: 46px;
+            min-width: 46px;
+            text-align: right;
+            flex-shrink: 0;
+        }
+        #editorContainer {
+            height: 64vh;
+            border: 1px solid #555555;
+            border-radius: 4px;
+            overflow: hidden;
+        }
+        .error {
+            color: #ff8080;
+            font-weight: bold;
+        }
+        .ctrl-panel {
+            background-color: #434343;
+            padding: 12px 10px;
+            margin: 0 0 10px 0;
+            border-radius: 4px;
+        }
+        .settings-drawer {
+            display: none;
+            background-color: #2b2b2b;
+            border: 1px solid #555555;
+            border-radius: 4px;
+            padding: 12px;
+            margin: 0 0 10px 0;
+        }
+        .settings-drawer.is-open {
+            display: block;
+        }
+        .tag-rules-panel {
+            display: none;
+            background-color: #222222;
+            border: 1px solid #484848;
+            border-radius: 4px;
+            padding: 10px 12px;
+            margin-top: 10px;
+        }
+        .tag-rules-panel.is-open {
+            display: block;
+        }
+        .tag-rule-list {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            margin-top: 10px;
+        }
+        .tag-rule-item {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 8px 10px;
+            background: #1d1d1d;
+            border: 1px solid #444444;
+            border-radius: 4px;
+            padding: 6px 10px;
+            font-size: 12px;
+            font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+        }
+        .tag-preview {
+            padding: 2px 6px;
+            border: 1px solid #555555;
+            border-radius: 3px;
+            background: #111111;
+            font-weight: bold;
+        }
+        .tag-rule-hint {
+            font-size: 11px;
+            color: #bdbdbd;
+            margin-top: 6px;
+        }
+
+        #targetSelect{
+            min-width: 160px;
+        }
+    </style>
+</head>
+<body>
+
+<div class="ctrl-panel">
+    <div class="toolbar-row">
+        <label>
+            監視対象:
+            <select id="targetSelect"></select>
+        </label>
+        <button id="reloadTargetsBtn" type="button">
+            <span id="reloadTargetsSpinner" aria-hidden="true"></span>
+            <span>一覧更新</span>
+        </button>
+        <button id="gearSettingsBtn" type="button" aria-expanded="false" aria-controls="settingsDrawer" title="読み込み・保持・エディタ・タグ色分け設定">
+            ⚙ 設定
+        </button>
+    </div>
+</div>
+
+<div id="settingsDrawer" class="settings-drawer">
+    <div class="toolbar-row">
+        <label>
+            初期サイズ(MB):
+            <input id="initMbInput" type="number" min="0.01" max="999" step="0.1" value="1" />
+        </label>
+        <label>
+            更新サイズ(MB):
+            <input id="updateMbInput" type="number" min="0.01" max="999" step="0.1" value="0.1" />
+        </label>
+        <label>
+            保持上限(MB):
+            <input id="maxRetainedMbInput" type="number" min="0.05" max="999" step="0.5" value="5" />
+        </label>
+    </div>
+    <div class="toolbar-row">
+        <label title="1行あたりの最大トークン化（色分け）文字数。大きすぎると長い行でブラウザが重くなります">
+            ハイライト上限長(文字):
+            <input id="maxTokenLineLengthInput" type="number" min="1000" max="2000000" step="1000" value="20000" />
+        </label>
+        <label title="エディタのシンタックスハイライト言語">
+            言語 (Language):
+            <select id="editorLanguageSelect">
+                <option value="log">log (カスタムタグ色分け)</option>
+                <option value="plaintext">plaintext (色分けなし・軽量)</option>
+                <option value="json">json</option>
+                <option value="xml">xml</option>
+                <option value="html">html</option>
+                <option value="sql">sql</option>
+                <option value="yaml">yaml</option>
+                <option value="javascript">javascript</option>
+            </select>
+        </label>
+        <button id="toggleTagRulesBtn" type="button">タグ色分け設定</button>
+    </div>
+
+    <div id="tagRulesPanel" class="tag-rules-panel">
+        <div class="toolbar-row">
+            <label>
+                パターン（正規表現可）:
+                <input id="newTagPatternInput" class="tag-pattern-input" type="text" placeholder="例: \[INFO\] または ERROR" />
+            </label>
+            <label>
+                色:
+                <input id="newTagColorPicker" type="color" value="#7ee787" />
+            </label>
+            <button id="addTagRuleBtn" type="button">追加</button>
+            <button id="resetTagRulesBtn" type="button">初期値に戻す</button>
+        </div>
+        <div id="tagRuleList" class="tag-rule-list"></div>
+        <div class="tag-rule-hint">
+            ※ 言語 (Language) が「log」のときに適用されます。入力した文字列を正規表現として解釈します（無効な正規表現の場合は通常の文字列として扱います）。設定はブラウザのローカルストレージに保存されます。
+        </div>
+    </div>
+</div>
+
+<div id="statusNote" class="status-note"></div>
+
+<div class="editor-top-bar">
+    <div class="editor-options-inline">
+        <label class="checkbox-label">
+            <input id="sizePollCheckbox" type="checkbox" checked />
+            サイズ監視
+        </label>
+        <label class="checkbox-label">
+            <input id="wordWrapCheckbox" type="checkbox" />
+            折り返し
+        </label>
+    </div>
+    <div class="editor-corner-actions">
+        <button id="prevBtn" type="button">
+            <span id="prevSpinner" aria-hidden="true"></span>
+            <span>↑ 前を読み込む</span>
+        </button>
+        <button id="loadHeadBtn" type="button">
+            <span id="loadHeadSpinner" aria-hidden="true"></span>
+            <span>↑ 先頭から読込</span>
+        </button>
+    </div>
+</div>
+
+<div id="editorContainer"></div>
+
+<div class="editor-bottom-bar">
+    <div class="editor-corner-actions">
+        <button id="autoReadToggleBtn" type="button" aria-pressed="false">
+            <span id="autoReadIcon">▶</span>
+            <span id="autoReadLabel">自動読み込み: OFF</span>
+        </button>
+        <button id="nextBtn" type="button">
+            <span id="nextSpinner" aria-hidden="true"></span>
+            <span>↓ 後を読み込む</span>
+        </button>
+        <button id="loadTailBtn" type="button">
+            <span id="loadTailIcon">↓</span>
+            <span id="loadTailLabel">末尾から読込</span>
+        </button>
+    </div>
+</div>
+
+<div id="metaInfo" class="meta">
+    <div id="byteRangeRow" class="meta-row">
+        <span class="meta-label">表示バイト範囲</span>
+        <span id="byteRangeValue" class="meta-value meta-value--range">-</span>
+        <span id="bytePositionBox" class="meta-position-box">
+            <input id="byteRangeSlider" class="pos-slider" type="range" min="0" max="100" step="1" value="0" title="0〜100%のオフセット位置を指定" disabled />
+            <label>
+                <span class="seek-field-label">オフセット:</span>
+                <input id="seekOffsetInput" type="number" min="0" step="1" value="0" placeholder="0" disabled />
+            </label>
+            <button id="seekBtn" type="button" disabled>
+                <span id="seekSpinner" aria-hidden="true"></span>
+                <span>指定位置から読込</span>
+            </button>
+            <span id="bytePositionHint" class="meta-position-hint">(0%)</span>
+        </span>
+    </div>
+    <div id="lineRangeRow" class="meta-row">
+        <span class="meta-label">表示行番号範囲</span>
+        <span id="lineRangeValue" class="meta-value meta-value--range">-</span>
+        <span id="linePositionBox" class="meta-position-box">
+            <input id="lineRangeSlider" class="pos-slider" type="range" min="0" max="100" step="1" value="0" title="行数確定後に0〜100%の行位置を指定" disabled />
+            <label>
+                <span class="seek-field-label">開始行:</span>
+                <input id="seekLineInput" type="number" min="1" step="1" value="1" placeholder="1" disabled />
+            </label>
+            <button id="seekLineBtn" type="button" disabled>
+                <span id="seekLineSpinner" aria-hidden="true"></span>
+                <span>指定行から読込</span>
+            </button>
+            <span id="linePositionHint" class="meta-position-hint">-</span>
+        </span>
+    </div>
+    <div id="totalBytesRow" class="meta-row">
+        <span class="meta-label">全体サイズ</span>
+        <span id="totalBytesValue" class="meta-value meta-value--total-bytes">0バイト目</span>
+        <span class="meta-label">最大行数</span>
+        <span id="totalLinesValue" class="meta-value meta-value--total-lines">-</span>
+        <span class="meta-label">読み込み対象</span>
+        <span id="loadTargetsValue" class="meta-value">前: なし / 後: なし</span>
+    </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/monaco-editor/0.52.2/min/vs/loader.min.js"></script>
+<script>
+    const ENDPOINT = "/api/log";
+    const ONE_MB = 1024 * 1024;
+    const MAX_REQUEST_CHUNK_BYTES = 2 * ONE_MB; // 1リクエストあたりの最大チャンクサイズ: 2MB
+    const MAX_SPLIT_STEPS = 2000; // 異常時の無限ループ安全弁
+    const SIZE_POLL_INTERVAL_MS = 1000;
+    const AUTO_READ_POLL_INTERVAL_MS = 1000;
+
+    const DEFAULT_INIT_MB = 1;
+    const DEFAULT_UPDATE_MB = 0.1;
+    const DEFAULT_MAX_RETAINED_MB = 5;
+    const MIN_MB = 0.01;
+    const MIN_RETAINED_MB = 0.05;
+    const MAX_MB = 999;
+
+    const EDITOR_PREFS_STORAGE_KEY = "logviewer.editorPrefs.v1";
+    const DEFAULT_MAX_TOKEN_LINE_LENGTH = 20000;
+    const MIN_TOKEN_LINE_LENGTH = 1000;
+    const MAX_TOKEN_LINE_LENGTH = 2000000;
+    const DEFAULT_EDITOR_LANGUAGE = "log";
+    const ALLOWED_LANGUAGES = new Set([
+        "log",
+        "plaintext",
+        "json",
+        "xml",
+        "html",
+        "sql",
+        "yaml",
+        "javascript"
+    ]);
+
+    const TAG_RULES_STORAGE_KEY = "logviewer.tagColorRules.v1";
+    const DEFAULT_TAG_RULES = [
+        { id: "rule-error", pattern: "\\[ERROR\\]", color: "#ff5555" },
+        { id: "rule-warn", pattern: "\\[WARN\\s*\\]", color: "#ffd166" }
+    ];
+
+    class FileReplacedError extends Error {
+        constructor(reason, payload = {}) {
+            super(reason || "file_replaced");
+            this.name = "FileReplacedError";
+            this.reason = reason || "file_replaced";
+            this.payload = payload;
+        }
+    }
+
+    const targetSelect = document.getElementById("targetSelect");
+    const reloadTargetsBtn = document.getElementById("reloadTargetsBtn");
+    const reloadTargetsSpinnerEl = document.getElementById("reloadTargetsSpinner");
+    const gearSettingsBtn = document.getElementById("gearSettingsBtn");
+    const settingsDrawer = document.getElementById("settingsDrawer");
+    const initMbInput = document.getElementById("initMbInput");
+    const updateMbInput = document.getElementById("updateMbInput");
+    const maxRetainedMbInput = document.getElementById("maxRetainedMbInput");
+    const maxTokenLineLengthInput = document.getElementById("maxTokenLineLengthInput");
+    const editorLanguageSelect = document.getElementById("editorLanguageSelect");
+    const toggleTagRulesBtn = document.getElementById("toggleTagRulesBtn");
+    const tagRulesPanel = document.getElementById("tagRulesPanel");
+    const newTagPatternInput = document.getElementById("newTagPatternInput");
+    const newTagColorPicker = document.getElementById("newTagColorPicker");
+    const addTagRuleBtn = document.getElementById("addTagRuleBtn");
+    const resetTagRulesBtn = document.getElementById("resetTagRulesBtn");
+    const tagRuleListEl = document.getElementById("tagRuleList");
+
+    const byteRangeValueEl = document.getElementById("byteRangeValue");
+    const byteRangeSliderEl = document.getElementById("byteRangeSlider");
+    const seekOffsetInputEl = document.getElementById("seekOffsetInput");
+    const seekBtn = document.getElementById("seekBtn");
+    const seekSpinnerEl = document.getElementById("seekSpinner");
+    const bytePositionHintEl = document.getElementById("bytePositionHint");
+
+    const lineRangeValueEl = document.getElementById("lineRangeValue");
+    const lineRangeSliderEl = document.getElementById("lineRangeSlider");
+    const seekLineInputEl = document.getElementById("seekLineInput");
+    const seekLineBtn = document.getElementById("seekLineBtn");
+    const seekLineSpinnerEl = document.getElementById("seekLineSpinner");
+    const linePositionHintEl = document.getElementById("linePositionHint");
+
+    const totalBytesValueEl = document.getElementById("totalBytesValue");
+    const totalLinesValueEl = document.getElementById("totalLinesValue");
+    const loadTargetsValueEl = document.getElementById("loadTargetsValue");
+
+    const prevBtn = document.getElementById("prevBtn");
+    const prevSpinnerEl = document.getElementById("prevSpinner");
+    const nextBtn = document.getElementById("nextBtn");
+    const nextSpinnerEl = document.getElementById("nextSpinner");
+    const autoReadToggleBtn = document.getElementById("autoReadToggleBtn");
+    const autoReadIconEl = document.getElementById("autoReadIcon");
+    const autoReadLabelEl = document.getElementById("autoReadLabel");
+    const sizePollCheckbox = document.getElementById("sizePollCheckbox");
+    const wordWrapCheckbox = document.getElementById("wordWrapCheckbox");
+    const loadHeadBtn = document.getElementById("loadHeadBtn");
+    const loadHeadSpinnerEl = document.getElementById("loadHeadSpinner");
+    const loadTailBtn = document.getElementById("loadTailBtn");
+    const loadTailIconEl = document.getElementById("loadTailIcon");
+    const loadTailLabelEl = document.getElementById("loadTailLabel");
+    const statusNoteEl = document.getElementById("statusNote");
+    const editorContainer = document.getElementById("editorContainer");
+
+    const actionSpinnerMap = {
+        reloadTargets: reloadTargetsSpinnerEl,
+        seek: seekSpinnerEl,
+        seekLine: seekLineSpinnerEl,
+        prev: prevSpinnerEl,
+        next: nextSpinnerEl,
+        head: loadHeadSpinnerEl
+    };
+
+    const utf8Encoder = new TextEncoder();
+
+    let editor = null;
+    let monacoReady = false;
+    let themeGeneration = 0;
+    let currentLogThemeName = "vs-dark";
+    let tagRules = loadTagRulesFromStorage();
+    let editorPrefs = loadEditorPrefsFromStorage();
+
+    // UIへ初期反映
+    maxTokenLineLengthInput.value = String(editorPrefs.maxTokenizationLineLength);
+    editorLanguageSelect.value = editorPrefs.language;
+
+    let currentTargetId = null;
+    let startOffset = null;
+    let endOffset = null;
+    let startLineNumber = 1;
+    let totalBytes = 0;
+    let knownTotalLines = null;
+
+    // 入れ替わり検証用基準値（サーバーの snapshotSize / snapshotHash / snapshotHashBytes に同期）
+    let baseSizeWhenMemorized = null;
+    let baseHash = "";
+    let baseByteLengthWhenMemorized = 0;
+
+    let isBusy = false;
+    let activeActionKey = null;
+    let isEditingOffsetInput = false;
+    let isEditingLineInput = false;
+    let autoReadEnabled = false;
+    let sizePollEnabled = true;
+    let wordWrapEnabled = false;
+
+    let sizePollTimerId = null;
+    let autoReadTimerId = null;
+
+    function clampMaxTokenLineLength(val) {
+        const num = Math.floor(Number(val));
+        if (!Number.isFinite(num) || num < MIN_TOKEN_LINE_LENGTH) {
+            return DEFAULT_MAX_TOKEN_LINE_LENGTH;
+        }
+        return Math.min(MAX_TOKEN_LINE_LENGTH, num);
+    }
+
+    function normalizeEditorLanguage(lang) {
+        return ALLOWED_LANGUAGES.has(lang) ? lang : DEFAULT_EDITOR_LANGUAGE;
+    }
+
+    function loadEditorPrefsFromStorage() {
+        try {
+            const raw = window.localStorage.getItem(EDITOR_PREFS_STORAGE_KEY);
+            if (!raw) {
+                return {
+                    maxTokenizationLineLength: DEFAULT_MAX_TOKEN_LINE_LENGTH,
+                    language: DEFAULT_EDITOR_LANGUAGE
+                };
+            }
+            const parsed = JSON.parse(raw);
+            return {
+                maxTokenizationLineLength: clampMaxTokenLineLength(parsed?.maxTokenizationLineLength),
+                language: normalizeEditorLanguage(parsed?.language)
+            };
+        } catch (e) {
+            return {
+                maxTokenizationLineLength: DEFAULT_MAX_TOKEN_LINE_LENGTH,
+                language: DEFAULT_EDITOR_LANGUAGE
+            };
+        }
+    }
+
+    function saveEditorPrefsToStorage() {
+        try {
+            window.localStorage.setItem(EDITOR_PREFS_STORAGE_KEY, JSON.stringify(editorPrefs));
+        } catch (e) {
+            // ストレージ容量超過やプライベートモード等は無視
+        }
+    }
+
+    function getMaxTokenLineLengthConfig() {
+        const safeLen = clampMaxTokenLineLength(maxTokenLineLengthInput.value);
+        maxTokenLineLengthInput.value = String(safeLen);
+        return safeLen;
+    }
+
+    function applyEditorLanguageAndTheme() {
+        if (!monacoReady || !editor) return;
+        const lang = normalizeEditorLanguage(editorPrefs.language);
+        const model = editor.getModel();
+        if (model && model.getLanguageId() !== lang) {
+            monaco.editor.setModelLanguage(model, lang);
+        }
+        monaco.editor.setTheme(lang === "log" ? currentLogThemeName : "vs-dark");
+    }
+
+    function applyEditorMaxTokenLengthOption() {
+        if (!editor) return;
+        editor.updateOptions({
+            maxTokenizationLineLength: editorPrefs.maxTokenizationLineLength
+        });
+    }
+
+    function isControlsLocked() {
+        return !editor || isBusy || autoReadEnabled;
+    }
+
+    function updateBusyButtonSpinners() {
+        for (const [key, el] of Object.entries(actionSpinnerMap)) {
+            if (!el) continue;
+            const spinning = isBusy && activeActionKey === key;
+            el.className = spinning ? "spinner" : "";
+        }
+    }
+
+    function updateTailButtonVisual() {
+        const isTailLoading = isBusy && activeActionKey === "tail";
+        loadTailBtn.classList.toggle("is-active-toggle", isTailLoading);
+
+        if (isTailLoading) {
+            loadTailIconEl.className = "spinner";
+            loadTailIconEl.textContent = "";
+            loadTailLabelEl.textContent = "末尾から読み込み中...";
+        } else {
+            loadTailIconEl.className = "";
+            loadTailIconEl.textContent = "↓";
+            loadTailLabelEl.textContent = "末尾から読込";
+        }
+    }
+
+    function updateAutoReadButtonVisual() {
+        autoReadToggleBtn.classList.toggle("is-active-toggle", autoReadEnabled);
+        autoReadToggleBtn.setAttribute("aria-pressed", String(autoReadEnabled));
+
+        if (autoReadEnabled) {
+            autoReadIconEl.className = "spinner";
+            autoReadIconEl.textContent = "";
+            autoReadLabelEl.textContent = "自動読み込み中（停止）";
+        } else {
+            autoReadIconEl.className = "";
+            autoReadIconEl.textContent = "▶";
+            autoReadLabelEl.textContent = "自動読み込み: OFF";
+        }
+    }
+
+    function clearBaseline() {
+        baseSizeWhenMemorized = null;
+        baseHash = "";
+        baseByteLengthWhenMemorized = 0;
+    }
+
+    function setBaselineExplicitly(nextSize, nextHash, nextByteLength) {
+        baseSizeWhenMemorized = (typeof nextSize === "number" && nextSize >= 0) ? nextSize : null;
+        baseHash = (typeof nextHash === "string") ? nextHash : "";
+        baseByteLengthWhenMemorized = (typeof nextByteLength === "number" && nextByteLength >= 0)
+            ? Math.floor(nextByteLength)
+            : 0;
+    }
+
+    function syncBaselineFromResponse(data, { force = false } = {}) {
+        if (!data || typeof data !== "object") return;
+
+        const respSnapSize = (typeof data.snapshotSize === "number" && data.snapshotSize >= 0)
+            ? data.snapshotSize
+            : null;
+        const respHash = (typeof data.snapshotHash === "string") ? data.snapshotHash : "";
+        const respByteLength = (typeof data.snapshotHashBytes === "number" && data.snapshotHashBytes >= 0)
+            ? Math.floor(data.snapshotHashBytes)
+            : 0;
+
+        if (force || baseSizeWhenMemorized === null) {
+            setBaselineExplicitly(respSnapSize, respHash, respByteLength);
+            return;
+        }
+
+        if (respSnapSize !== null && respSnapSize > baseSizeWhenMemorized) {
+            baseSizeWhenMemorized = respSnapSize;
+        }
+
+        if (respByteLength > 0 && respHash) {
+            baseHash = respHash;
+            baseByteLengthWhenMemorized = respByteLength;
+        }
+    }
+
+    function applyKnownTotalLines(nextTotalLines) {
+        if (typeof nextTotalLines === "number" && Number.isFinite(nextTotalLines) && nextTotalLines >= 0) {
+            const normalized = Math.floor(nextTotalLines);
+            const changed = normalized !== knownTotalLines;
+            knownTotalLines = normalized;
+            return { changed };
+        }
+        return { changed: false };
+    }
+
+    function hasConfirmedTotalLines() {
+        return typeof knownTotalLines === "number" && Number.isFinite(knownTotalLines) && knownTotalLines >= 0;
+    }
+
+    function normalizeHexColor(hex, fallback = "#ffffff") {
+        if (typeof hex !== "string") return fallback;
+        const trimmed = hex.trim();
+        const match = /^#?([0-9a-fA-F]{6})$/.exec(trimmed);
+        return match ? `#${match[1].toLowerCase()}` : fallback;
+    }
+
+    function escapeRegExpLiteral(str) {
+        return str.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    }
+
+    function compilePatternToRegex(pattern) {
+        try {
+            return new RegExp(pattern);
+        } catch (e) {
+            return new RegExp(escapeRegExpLiteral(pattern));
+        }
+    }
+
+    function loadTagRulesFromStorage() {
+        try {
+            const raw = window.localStorage.getItem(TAG_RULES_STORAGE_KEY);
+            if (!raw) {
+                return DEFAULT_TAG_RULES.map((r) => ({ ...r }));
+            }
+            const parsed = JSON.parse(raw);
+            if (!Array.isArray(parsed) || parsed.length === 0) {
+                return DEFAULT_TAG_RULES.map((r) => ({ ...r }));
+            }
+            return parsed
+                .filter((item) => item && typeof item.pattern === "string" && item.pattern.length > 0)
+                .map((item, idx) => ({
+                    id: typeof item.id === "string" && item.id ? item.id : `rule-${Date.now()}-${idx}`,
+                    pattern: item.pattern,
+                    color: normalizeHexColor(item.color, "#ffffff")
+                }));
+        } catch (e) {
+            return DEFAULT_TAG_RULES.map((r) => ({ ...r }));
+        }
+    }
+
+    function saveTagRulesToStorage() {
+        try {
+            window.localStorage.setItem(TAG_RULES_STORAGE_KEY, JSON.stringify(tagRules));
+        } catch (e) {
+            // ストレージ容量超過やプライベートモード等は無視
+        }
+    }
+
+    function applyTagRulesToMonaco() {
+        if (!monacoReady) return;
+
+        const rootRules = [];
+        const themeRules = [];
+
+        tagRules.forEach((rule, idx) => {
+            const tokenName = `custom-tag-${idx}`;
+            const regex = compilePatternToRegex(rule.pattern);
+            rootRules.push([regex, tokenName]);
+            themeRules.push({
+                token: tokenName,
+                foreground: normalizeHexColor(rule.color, "#ffffff").slice(1),
+                fontStyle: "bold"
+            });
+        });
+
+        monaco.languages.setMonarchTokensProvider("log", {
+            tokenizer: {
+                root: rootRules
+            }
+        });
+
+        themeGeneration++;
+        currentLogThemeName = `log-theme-${themeGeneration}`;
+        monaco.editor.defineTheme(currentLogThemeName, {
+            base: "vs-dark",
+            inherit: true,
+            rules: themeRules,
+            colors: {}
+        });
+
+        if (editor) {
+            applyEditorLanguageAndTheme();
+        }
+    }
+
+    function renderTagRuleList() {
+        tagRuleListEl.innerHTML = "";
+
+        if (tagRules.length === 0) {
+            const emptyMsg = document.createElement("div");
+            emptyMsg.className = "tag-rule-item";
+            emptyMsg.textContent = "登録されているタグ色分けルールはありません。";
+            tagRuleListEl.appendChild(emptyMsg);
+            return;
+        }
+
+        for (const rule of tagRules) {
+            const item = document.createElement("div");
+            item.className = "tag-rule-item";
+
+            const preview = document.createElement("span");
+            preview.className = "tag-preview";
+            preview.style.color = rule.color;
+            preview.textContent = rule.pattern;
+
+            const patternInput = document.createElement("input");
+            patternInput.type = "text";
+            patternInput.className = "tag-pattern-input";
+            patternInput.value = rule.pattern;
+            patternInput.addEventListener("change", () => {
+                const nextPattern = patternInput.value.trim();
+                if (!nextPattern) {
+                    patternInput.value = rule.pattern;
+                    return;
+                }
+                rule.pattern = nextPattern;
+                preview.textContent = rule.pattern;
+                saveTagRulesToStorage();
+                applyTagRulesToMonaco();
+                render("タグ色分けルールを更新して保存しました");
+            });
+
+            const colorPicker = document.createElement("input");
+            colorPicker.type = "color";
+            colorPicker.value = rule.color;
+            colorPicker.addEventListener("input", () => {
+                rule.color = normalizeHexColor(colorPicker.value, rule.color);
+                preview.style.color = rule.color;
+                saveTagRulesToStorage();
+                applyTagRulesToMonaco();
+            });
+            colorPicker.addEventListener("change", () => {
+                rule.color = normalizeHexColor(colorPicker.value, rule.color);
+                preview.style.color = rule.color;
+                saveTagRulesToStorage();
+                applyTagRulesToMonaco();
+                render("タグ色分けの色を保存しました");
+            });
+
+            const deleteBtn = document.createElement("button");
+            deleteBtn.type = "button";
+            deleteBtn.textContent = "削除";
+            deleteBtn.addEventListener("click", () => {
+                tagRules = tagRules.filter((r) => r.id !== rule.id);
+                saveTagRulesToStorage();
+                applyTagRulesToMonaco();
+                renderTagRuleList();
+                render("タグ色分けルールを削除して保存しました");
+            });
+
+            item.appendChild(preview);
+            item.appendChild(patternInput);
+            item.appendChild(colorPicker);
+            item.appendChild(deleteBtn);
+            tagRuleListEl.appendChild(item);
+        }
+    }
+
+    function setStatusMessage(msg = "", isError = false) {
+        statusNoteEl.classList.toggle("error", isError);
+        statusNoteEl.textContent = msg;
+    }
+
+    function clampMb(val, fallback, minVal = MIN_MB) {
+        const num = Number(val);
+        if (!Number.isFinite(num) || num < minVal) return fallback;
+        const clamped = Math.min(MAX_MB, num);
+        return Math.round(clamped * 100) / 100;
+    }
+
+    function mbToBytes(mb) {
+        return Math.max(1, Math.round(mb * ONE_MB));
+    }
+
+    function formatMb(bytes) {
+        return `${(bytes / ONE_MB).toFixed(2)} MB`;
+    }
+
+    function getInitConfig() {
+        const mb = clampMb(initMbInput.value, DEFAULT_INIT_MB);
+        initMbInput.value = String(mb);
+        return { mb, bytes: mbToBytes(mb) };
+    }
+
+    function getUpdateConfig() {
+        const mb = clampMb(updateMbInput.value, DEFAULT_UPDATE_MB);
+        updateMbInput.value = String(mb);
+        return { mb, bytes: mbToBytes(mb) };
+    }
+
+    function getMaxRetainedConfig() {
+        const mb = clampMb(maxRetainedMbInput.value, DEFAULT_MAX_RETAINED_MB, MIN_RETAINED_MB);
+        maxRetainedMbInput.value = String(mb);
+        return { mb, bytes: mbToBytes(mb) };
+    }
+
+    function getSeekOffsetInput() {
+        const rawStr = String(seekOffsetInputEl.value ?? "").trim();
+        const cleaned = rawStr.replace(/,/g, "");
+        const num = Math.floor(Number(cleaned));
+        const safeOffset = (!Number.isFinite(num) || num < 0) ? 0 : num;
+        seekOffsetInputEl.value = String(safeOffset);
+        return safeOffset;
+    }
+
+    function getSeekLineInput() {
+        const rawStr = String(seekLineInputEl.value ?? "").trim();
+        const cleaned = rawStr.replace(/,/g, "");
+        const num = Math.floor(Number(cleaned));
+        const safeLine = (!Number.isFinite(num) || num < 1) ? 1 : num;
+        seekLineInputEl.value = String(safeLine);
+        return safeLine;
+    }
+
+    function percentToLine(pct) {
+        const clampedPct = Math.max(0, Math.min(100, Number(pct) || 0));
+        if (!hasConfirmedTotalLines() || knownTotalLines <= 0) return 1;
+        if (clampedPct <= 0) return 1;
+        return Math.max(1, Math.min(knownTotalLines, Math.floor((knownTotalLines * clampedPct) / 100)));
+    }
+
+    function lineToPercent(lineNo) {
+        if (!hasConfirmedTotalLines() || knownTotalLines <= 0) return 0;
+        const clampedLine = Math.max(1, Number(lineNo) || 1);
+        return Math.max(0, Math.min(100, Math.round(((clampedLine - 1) / knownTotalLines) * 100)));
+    }
+
+    function setLineSliderVisual(pct, confirmed = hasConfirmedTotalLines()) {
+        const clamped = Math.max(0, Math.min(100, Math.round(Number(pct) || 0)));
+        lineRangeSliderEl.value = String(clamped);
+        linePositionHintEl.textContent = confirmed ? `(${clamped}%)` : "-";
+        return clamped;
+    }
+
+    function percentToOffset(pct) {
+        if (totalBytes <= 0) return 0;
+        const clampedPct = Math.max(0, Math.min(100, Number(pct) || 0));
+        return Math.min(totalBytes, Math.floor((totalBytes * clampedPct) / 100));
+    }
+
+    function offsetToPercent(offset) {
+        if (totalBytes <= 0 || offset === null || offset === undefined) return 0;
+        const clampedOffset = Math.max(0, Math.min(totalBytes, Number(offset) || 0));
+        return Math.max(0, Math.min(100, Math.round((clampedOffset / totalBytes) * 100)));
+    }
+
+    function setByteSliderVisual(pct) {
+        const clamped = Math.max(0, Math.min(100, Math.round(Number(pct) || 0)));
+        byteRangeSliderEl.value = String(clamped);
+        bytePositionHintEl.textContent = `(${clamped}%)`;
+        return clamped;
+    }
+
+    function canInteractWithByteSlider() {
+        return !isControlsLocked() && totalBytes > 0;
+    }
+
+    function canInteractWithLineSlider() {
+        return !isControlsLocked() && hasConfirmedTotalLines() && knownTotalLines > 0;
+    }
+
+    function syncPositionControlsFromLoadedState() {
+        const displayOff = startOffset !== null ? startOffset : 0;
+        setByteSliderVisual(offsetToPercent(displayOff));
+        if (!isEditingOffsetInput) {
+            seekOffsetInputEl.value = String(displayOff);
+        }
+
+        const displayLine = startLineNumber !== null && startLineNumber !== undefined ? startLineNumber : 1;
+        const confirmed = hasConfirmedTotalLines() && knownTotalLines > 0;
+        setLineSliderVisual(confirmed ? lineToPercent(displayLine) : 0, confirmed);
+        if (!isEditingLineInput) {
+            seekLineInputEl.value = String(displayLine);
+        }
+    }
+
+    function getSelectedTargetId() {
+        return targetSelect.value || currentTargetId || "";
+    }
+
+    function countNewlines(str) {
+        if (!str) return 0;
+        let count = 0;
+        for (let i = 0; i < str.length; i++) {
+            if (str.charCodeAt(i) === 10) {
+                count++;
+            }
+        }
+        return count;
+    }
+
+    function getModelLineCount() {
+        if (!editor) return 0;
+        const model = editor.getModel();
+        if (!model) return 0;
+        const raw = model.getValue();
+        if (!raw) return 0;
+        const parts = raw.split("\n");
+        return raw.endsWith("\n") ? parts.length - 1 : parts.length;
+    }
+
+    function canLoadPrev() {
+        return startOffset !== null && startOffset > 0;
+    }
+
+    function canLoadNext() {
+        return endOffset !== null && endOffset < totalBytes;
+    }
+
+    function applyTotalBytes(nextFileSize) {
+        if (typeof nextFileSize !== "number" || nextFileSize < 0) {
+            return { changed: false };
+        }
+        const changed = nextFileSize !== totalBytes;
+        totalBytes = nextFileSize;
+        return { changed };
+    }
+
+    function isNearBottom() {
+        if (!editor) return true;
+        const scrollHeight = editor.getScrollHeight();
+        const scrollTop = editor.getScrollTop();
+        const clientHeight = editor.getLayoutInfo().height;
+        return scrollHeight - (scrollTop + clientHeight) <= 32;
+    }
+
+    function scrollToTopOnly() {
+        if (!editor) return;
+        editor.revealLine(1);
+    }
+
+    function scrollToBottomOnly() {
+        if (!editor) return;
+        const lastLine = Math.max(1, getModelLineCount());
+        editor.revealLine(lastLine);
+    }
+
+    function applyWordWrapOption() {
+        if (!editor) return;
+        editor.updateOptions({
+            wordWrap: wordWrapEnabled ? "on" : "off"
+        });
+    }
+
+    function resetEditorValue(text, { scrollToEnd = true } = {}) {
+        if (!editor) return;
+        const model = editor.getModel();
+        if (!model) return;
+
+        editor.updateOptions({
+            lineNumbers: (lineNo) => String(startLineNumber + lineNo - 1)
+        });
+        model.setValue(text);
+
+        if (scrollToEnd) {
+            scrollToBottomOnly();
+        } else {
+            scrollToTopOnly();
+        }
+    }
+
+    function clearEditorAndState() {
+        clearBaseline();
+        startOffset = null;
+        endOffset = null;
+        startLineNumber = 1;
+        totalBytes = 0;
+        knownTotalLines = null;
+
+        if (autoReadEnabled) {
+            autoReadEnabled = false;
+            stopAutoReadPolling();
+        }
+
+        if (editor) {
+            const model = editor.getModel();
+            if (model) {
+                editor.updateOptions({
+                    lineNumbers: (lineNo) => String(lineNo)
+                });
+                model.setValue("");
+            }
+        }
+    }
+
+    function prependDiffToEditor(prependedText, addedLinesCount) {
+        if (!editor || !prependedText) return;
+        const model = editor.getModel();
+        if (!model) return;
+
+        const ranges = editor.getVisibleRanges();
+        const topLineBefore = ranges.length > 0 ? ranges[0].startLineNumber : 1;
+
+        editor.updateOptions({
+            lineNumbers: (lineNo) => String(startLineNumber + lineNo - 1)
+        });
+
+        model.applyEdits([
+            {
+                range: new monaco.Range(1, 1, 1, 1),
+                text: prependedText,
+                forceMoveMarkers: true
+            }
+        ]);
+
+        if (addedLinesCount > 0) {
+            editor.revealLine(topLineBefore + addedLinesCount);
+        }
+    }
+
+    function appendDiffToEditor(appendedText, keepBottom) {
+        if (!editor || !appendedText) return;
+        const model = editor.getModel();
+        if (!model) return;
+
+        const lastLine = model.getLineCount();
+        const lastCol = model.getLineMaxColumn(lastLine);
+
+        model.applyEdits([
+            {
+                range: new monaco.Range(lastLine, lastCol, lastLine, lastCol),
+                text: appendedText,
+                forceMoveMarkers: true
+            }
+        ]);
+
+        if (keepBottom) {
+            scrollToBottomOnly();
+        }
+    }
+
+    function trimHeadIfNeeded() {
+        if (!editor || startOffset === null || endOffset === null) return 0;
+
+        const { bytes: maxRetainedBytes } = getMaxRetainedConfig();
+        const currentSpanBytes = endOffset - startOffset;
+        if (currentSpanBytes <= maxRetainedBytes) return 0;
+
+        const excessBytes = currentSpanBytes - maxRetainedBytes;
+        const model = editor.getModel();
+        if (!model) return 0;
+
+        const fullText = model.getValue();
+        let cutCharIndex = 0;
+        let cutBytes = 0;
+
+        while (cutBytes < excessBytes) {
+            const nlIdx = fullText.indexOf("\n", cutCharIndex);
+            if (nlIdx === -1) {
+                break;
+            }
+            const candidateEnd = nlIdx + 1;
+            const slice = fullText.slice(cutCharIndex, candidateEnd);
+            cutBytes += utf8Encoder.encode(slice).length;
+            cutCharIndex = candidateEnd;
+        }
+
+        if (cutCharIndex <= 0 || cutBytes <= 0) return 0;
+
+        const removedText = fullText.slice(0, cutCharIndex);
+        const removedLines = countNewlines(removedText);
+
+        startOffset = Math.min(endOffset, startOffset + cutBytes);
+        startLineNumber += removedLines;
+
+        editor.updateOptions({
+            lineNumbers: (lineNo) => String(startLineNumber + lineNo - 1)
+        });
+
+        const endPos = model.getPositionAt(cutCharIndex);
+        model.applyEdits([
+            {
+                range: new monaco.Range(1, 1, endPos.lineNumber, endPos.column),
+                text: "",
+                forceMoveMarkers: true
+            }
+        ]);
+
+        return cutBytes;
+    }
+
+    function trimTailIfNeeded() {
+        if (!editor || startOffset === null || endOffset === null) return 0;
+
+        const { bytes: maxRetainedBytes } = getMaxRetainedConfig();
+        const currentSpanBytes = endOffset - startOffset;
+        if (currentSpanBytes <= maxRetainedBytes) return 0;
+
+        const excessBytes = currentSpanBytes - maxRetainedBytes;
+        const model = editor.getModel();
+        if (!model) return 0;
+
+        const fullText = model.getValue();
+        if (!fullText) return 0;
+
+        let cutStartCharIndex = fullText.length;
+        let cutBytes = 0;
+
+        while (cutBytes < excessBytes && cutStartCharIndex > 0) {
+            const searchEnd = cutStartCharIndex - 1;
+            if (searchEnd < 0) break;
+
+            const prevNlIdx = fullText.lastIndexOf("\n", searchEnd);
+            if (prevNlIdx === -1) {
+                break;
+            }
+
+            const candidateStart = prevNlIdx + 1;
+            if (candidateStart >= cutStartCharIndex) {
+                cutStartCharIndex = prevNlIdx;
+                continue;
+            }
+
+            const slice = fullText.slice(candidateStart, cutStartCharIndex);
+            cutBytes += utf8Encoder.encode(slice).length;
+            cutStartCharIndex = candidateStart;
+        }
+
+        if (cutStartCharIndex >= fullText.length || cutBytes <= 0) return 0;
+
+        endOffset = Math.max(startOffset, endOffset - cutBytes);
+
+        const startPos = model.getPositionAt(cutStartCharIndex);
+        const lastLine = model.getLineCount();
+        const lastCol = model.getLineMaxColumn(lastLine);
+
+        model.applyEdits([
+            {
+                range: new monaco.Range(startPos.lineNumber, startPos.column, lastLine, lastCol),
+                text: "",
+                forceMoveMarkers: true
+            }
+        ]);
+
+        return cutBytes;
+    }
+
+    function render(statusNote = null, isError = false) {
+        const hasPrev = canLoadPrev();
+        const hasNext = canLoadNext();
+        const locked = isControlsLocked();
+        const canByteSliderInteract = canInteractWithByteSlider();
+        const canLineSliderInteract = canInteractWithLineSlider();
+
+        targetSelect.disabled = locked;
+        reloadTargetsBtn.disabled = locked;
+        gearSettingsBtn.disabled = locked;
+        initMbInput.disabled = locked;
+        updateMbInput.disabled = locked;
+        maxRetainedMbInput.disabled = locked;
+        maxTokenLineLengthInput.disabled = locked;
+        editorLanguageSelect.disabled = locked;
+        toggleTagRulesBtn.disabled = locked;
+        seekBtn.disabled = locked;
+        seekLineBtn.disabled = locked;
+        byteRangeSliderEl.disabled = !canByteSliderInteract;
+        lineRangeSliderEl.disabled = !canLineSliderInteract;
+        seekOffsetInputEl.disabled = locked;
+        seekLineInputEl.disabled = locked;
+        prevBtn.disabled = locked || !hasPrev;
+        nextBtn.disabled = locked || !hasNext;
+        sizePollCheckbox.disabled = locked;
+        wordWrapCheckbox.disabled = locked;
+        loadHeadBtn.disabled = locked;
+        loadTailBtn.disabled = locked;
+
+        updateBusyButtonSpinners();
+        updateTailButtonVisual();
+
+        autoReadToggleBtn.disabled = !editor;
+        updateAutoReadButtonVisual();
+
+        sizePollCheckbox.checked = sizePollEnabled;
+        wordWrapCheckbox.checked = wordWrapEnabled;
+
+        if (typeof statusNote === "string") {
+            setStatusMessage(statusNote, isError);
+        }
+
+        const lineCount = getModelLineCount();
+        const endLineNumber = startLineNumber + lineCount - 1;
+        const lineRangeText = lineCount > 0
+            ? (endLineNumber > startLineNumber
+                ? `${startLineNumber}行目 〜 ${endLineNumber}行目`
+                : `${startLineNumber}行目`)
+            : "-";
+
+        const byteRangeText = (startOffset !== null && endOffset !== null)
+            ? `${startOffset}バイト目 〜 ${endOffset}バイト目`
+            : "-";
+
+        const prevLabel = hasPrev ? "あり" : "なし";
+        const nextLabel = hasNext ? "あり" : "なし";
+
+        byteRangeValueEl.textContent = byteRangeText;
+        lineRangeValueEl.textContent = lineRangeText;
+        totalBytesValueEl.textContent = `${totalBytes}バイト目`;
+        totalLinesValueEl.textContent = hasConfirmedTotalLines() ? `${knownTotalLines}行目` : "-";
+        loadTargetsValueEl.textContent = `前: ${prevLabel} / 後: ${nextLabel}`;
+
+        syncPositionControlsFromLoadedState();
+    }
+
+    byteRangeSliderEl.addEventListener("input", () => {
+        const pct = setByteSliderVisual(byteRangeSliderEl.value);
+        seekOffsetInputEl.value = String(percentToOffset(pct));
+    });
+
+    byteRangeSliderEl.addEventListener("change", async () => {
+        if (!canInteractWithByteSlider()) return;
+        const pct = setByteSliderVisual(byteRangeSliderEl.value);
+        seekOffsetInputEl.value = String(percentToOffset(pct));
+        await runSeek();
+    });
+
+    lineRangeSliderEl.addEventListener("input", () => {
+        if (!canInteractWithLineSlider()) return;
+        const pct = setLineSliderVisual(lineRangeSliderEl.value, true);
+        seekLineInputEl.value = String(percentToLine(pct));
+    });
+
+    lineRangeSliderEl.addEventListener("change", async () => {
+        if (!canInteractWithLineSlider()) return;
+        const pct = setLineSliderVisual(lineRangeSliderEl.value, true);
+        seekLineInputEl.value = String(percentToLine(pct));
+        await runSeekLine();
+    });
+
+    seekOffsetInputEl.addEventListener("focus", () => {
+        isEditingOffsetInput = true;
+    });
+
+    seekOffsetInputEl.addEventListener("blur", () => {
+        isEditingOffsetInput = false;
+        const safeOff = getSeekOffsetInput();
+        setByteSliderVisual(offsetToPercent(safeOff));
+    });
+
+    seekOffsetInputEl.addEventListener("input", () => {
+        const rawStr = String(seekOffsetInputEl.value ?? "").trim();
+        const num = Math.floor(Number(rawStr));
+        if (Number.isFinite(num) && num >= 0) {
+            setByteSliderVisual(offsetToPercent(num));
+        }
+    });
+
+    seekOffsetInputEl.addEventListener("keydown", async (e) => {
+        if (e.key === "Enter") {
+            e.preventDefault();
+            isEditingOffsetInput = false;
+            getSeekOffsetInput();
+            await runSeek();
+        }
+    });
+
+    seekLineInputEl.addEventListener("focus", () => {
+        isEditingLineInput = true;
+    });
+
+    seekLineInputEl.addEventListener("blur", () => {
+        isEditingLineInput = false;
+        const safeLine = getSeekLineInput();
+        if (hasConfirmedTotalLines() && knownTotalLines > 0) {
+            setLineSliderVisual(lineToPercent(safeLine), true);
+        }
+    });
+
+    seekLineInputEl.addEventListener("input", () => {
+        if (!hasConfirmedTotalLines() || knownTotalLines <= 0) return;
+        const rawStr = String(seekLineInputEl.value ?? "").trim();
+        const num = Math.floor(Number(rawStr));
+        if (Number.isFinite(num) && num >= 1) {
+            setLineSliderVisual(lineToPercent(num), true);
+        }
+    });
+
+    seekLineInputEl.addEventListener("keydown", async (e) => {
+        if (e.key === "Enter") {
+            e.preventDefault();
+            isEditingLineInput = false;
+            getSeekLineInput();
+            await runSeekLine();
+        }
+    });
+
+    async function loadTargets(preferredId = null) {
+        const res = await fetch(`${ENDPOINT}?mode=list`);
+        const json = await res.json();
+        if (!res.ok) {
+            throw new Error(json.error || `HTTP ${res.status}`);
+        }
+
+        const targets = Array.isArray(json.targets) ? json.targets : [];
+        const previousSelection = preferredId || targetSelect.value || currentTargetId;
+
+        targetSelect.innerHTML = "";
+        for (const t of targets) {
+            const opt = document.createElement("option");
+            opt.value = t.id;
+            const statusSuffix = t.exists ? ` (${formatMb(t.sizeBytes ?? 0)})` : " [未検出]";
+            opt.textContent = `${t.label ?? t.id}${statusSuffix}`;
+            targetSelect.appendChild(opt);
+        }
+
+        if (targets.length > 0) {
+            const matched = targets.some((t) => t.id === previousSelection);
+            currentTargetId = matched ? previousSelection : targets[0].id;
+            targetSelect.value = currentTargetId;
+        } else {
+            currentTargetId = null;
+        }
+    }
+
+    async function callSliceApi(params, { includeBaseline = true } = {}) {
+        const targetId = getSelectedTargetId();
+        const merged = { ...params };
+        if (targetId) {
+            merged.target = targetId;
+        }
+        if (includeBaseline) {
+            if (baseSizeWhenMemorized !== null && baseSizeWhenMemorized !== undefined) {
+                merged.snapshotSize = String(baseSizeWhenMemorized);
+            }
+            if (typeof baseHash === "string" && baseHash.length > 0) {
+                merged.snapshotHash = baseHash;
+            }
+            if (typeof baseByteLengthWhenMemorized === "number") {
+                merged.snapshotHashBytes = String(baseByteLengthWhenMemorized);
+            }
+        }
+
+        const qs = new URLSearchParams(merged).toString();
+        const res = await fetch(`${ENDPOINT}?${qs}`);
+        let json = {};
+        try {
+            json = await res.json();
+        } catch (e) {
+            json = {};
+        }
+
+        if (res.status === 409 || json.replaced === true) {
+            throw new FileReplacedError(json.reason || "file_replaced", json);
+        }
+
+        if (!res.ok) {
+            throw new Error(json.error || `HTTP ${res.status}`);
+        }
+        return json;
+    }
+
+    function formatReplaceReason(reason) {
+        switch (reason) {
+            case "size_decreased":
+                return "サイズ減少を検知";
+            case "head_hash_changed":
+                return "先頭ハッシュ不一致を検知";
+            case "head_hash_insufficient_bytes":
+                return "先頭ハッシュ基準バイト数不足を検知";
+            case "line_lookup_failed":
+                return "行・オフセット解決エラー（ファイル入れ替わり）を検知";
+            default:
+                return "ファイル入れ替わりを検知";
+        }
+    }
+
+    function handleFileReplaced(err) {
+        clearEditorAndState();
+        isBusy = false;
+        activeActionKey = null;
+        render(`エラー: ${formatReplaceReason(err.reason)}しました（内容をクリアしました。監視対象を再選択するか自動読み込み等で再取得してください）`, true);
+    }
+
+    async function runSeek() {
+        if (!editor || isBusy) return;
+        isBusy = true;
+        activeActionKey = "seek";
+        isEditingOffsetInput = false;
+
+        const requestedStartOffset = getSeekOffsetInput();
+        const { mb: initMb, bytes: initBytes } = getInitConfig();
+        const { bytes: maxRetainedBytes } = getMaxRetainedConfig();
+        const targetBytes = Math.min(initBytes, maxRetainedBytes);
+
+        setStatusMessage("", false);
+        render();
+
+        try {
+            let remaining = targetBytes;
+            let combinedText = "";
+            let finalStartOffset = null;
+            let finalEndOffset = null;
+            let finalStartLineNumber = 1;
+            let latestFileSize = 0;
+            let latestHash = baseHash;
+            let latestByteLength = baseByteLengthWhenMemorized;
+            let cursorOffset = requestedStartOffset;
+            let prevCursorOffset = null;
+            let step = 0;
+
+            while (remaining > 0 && step < MAX_SPLIT_STEPS) {
+                step++;
+                const reqChunk = Math.min(MAX_REQUEST_CHUNK_BYTES, remaining);
+                const isFirstStep = step === 1;
+                const requestMode = isFirstStep ? "seek" : "next";
+
+                setStatusMessage(
+                    isFirstStep
+                        ? `[${getSelectedTargetId()}] オフセット ${cursorOffset} 付近から読み込み中 (${step}回目 / 最大2MB単位)...`
+                        : `[${getSelectedTargetId()}] オフセット ${cursorOffset} から続きを分割読み込み中 (${step}回目 / 最大2MB単位)...`,
+                    false
+                );
+
+                const data = await callSliceApi({
+                    mode: requestMode,
+                    startOffset: String(cursorOffset),
+                    chunkBytes: String(reqChunk)
+                }, { includeBaseline: !isFirstStep });
+
+                if (isFirstStep) {
+                    syncBaselineFromResponse(data, { force: true });
+                } else {
+                    syncBaselineFromResponse(data);
+                }
+
+                latestHash = baseHash;
+                latestByteLength = baseByteLengthWhenMemorized;
+                if (typeof data.fileSize === "number" && data.fileSize >= 0) {
+                    latestFileSize = data.fileSize;
+                }
+
+                const actualStart = typeof data.startOffset === "number"
+                    ? data.startOffset
+                    : (cursorOffset ?? 0);
+                const nextEnd = typeof data.endOffset === "number" ? data.endOffset : actualStart;
+
+                if (finalStartOffset === null) {
+                    finalStartOffset = actualStart;
+                    finalStartLineNumber = data.startLineNumber ?? 1;
+                }
+
+                const chunkText = data.content ?? "";
+                const consumed = Math.max(0, nextEnd - actualStart);
+
+                if (consumed <= 0 || nextEnd <= actualStart || (prevCursorOffset !== null && nextEnd <= prevCursorOffset)) {
+                    if (finalEndOffset === null) {
+                        finalEndOffset = nextEnd;
+                    }
+                    break;
+                }
+
+                combinedText += chunkText;
+                finalEndOffset = nextEnd;
+                prevCursorOffset = nextEnd;
+                cursorOffset = nextEnd;
+                remaining -= consumed;
+
+                if (cursorOffset >= latestFileSize) {
+                    break;
+                }
+            }
+
+            startOffset = finalStartOffset ?? Math.min(requestedStartOffset, latestFileSize);
+            endOffset = finalEndOffset ?? startOffset;
+            startLineNumber = finalStartLineNumber;
+            totalBytes = latestFileSize;
+            if (baseSizeWhenMemorized === null) {
+                setBaselineExplicitly(latestFileSize, latestHash, latestByteLength);
+            }
+
+            resetEditorValue(combinedText, { scrollToEnd: false });
+            const trimmedHead = trimHeadIfNeeded();
+
+            const notes = [`オフセット [${startOffset} .. ${endOffset}) から読込 (${step}分割 / 要求 ${initMb} MB)`];
+            if (trimmedHead > 0) {
+                notes.push(`先頭 ${formatMb(trimmedHead)} 切り捨て`);
+            }
+            render(notes.join("・"));
+        } catch (err) {
+            if (err instanceof FileReplacedError) {
+                handleFileReplaced(err);
+                return;
+            }
+            setStatusMessage(`シーク読み込みエラー: ${err.message}`, true);
+        } finally {
+            isBusy = false;
+            activeActionKey = null;
+            render();
+        }
+    }
+
+    async function runSeekLine() {
+        if (!editor || isBusy) return;
+        isBusy = true;
+        activeActionKey = "seekLine";
+        isEditingLineInput = false;
+
+        const requestedStartLine = getSeekLineInput();
+        const { mb: initMb, bytes: initBytes } = getInitConfig();
+        const { bytes: maxRetainedBytes } = getMaxRetainedConfig();
+        const targetBytes = Math.min(initBytes, maxRetainedBytes);
+
+        setStatusMessage("", false);
+        render();
+
+        try {
+            let remaining = targetBytes;
+            let combinedText = "";
+            let finalStartOffset = null;
+            let finalEndOffset = null;
+            let finalStartLineNumber = requestedStartLine;
+            let latestFileSize = 0;
+            let latestHash = baseHash;
+            let latestByteLength = baseByteLengthWhenMemorized;
+            let cursorOffset = null;
+            let prevCursorOffset = null;
+            let step = 0;
+
+            while (remaining > 0 && step < MAX_SPLIT_STEPS) {
+                step++;
+                const reqChunk = Math.min(MAX_REQUEST_CHUNK_BYTES, remaining);
+                const isFirstStep = step === 1;
+                const requestMode = isFirstStep ? "seekLine" : "next";
+
+                setStatusMessage(
+                    isFirstStep
+                        ? `[${getSelectedTargetId()}] ${requestedStartLine}行目から読み込み中 (${step}回目 / 最大2MB単位)...`
+                        : `[${getSelectedTargetId()}] オフセット ${cursorOffset} から続きを分割読み込み中 (${step}回目 / 最大2MB単位)...`,
+                    false
+                );
+
+                const params = isFirstStep
+                    ? {
+                        mode: requestMode,
+                        startLine: String(requestedStartLine),
+                        chunkBytes: String(reqChunk)
+                    }
+                    : {
+                        mode: requestMode,
+                        startOffset: String(cursorOffset),
+                        chunkBytes: String(reqChunk)
+                    };
+
+                const data = await callSliceApi(params, { includeBaseline: !isFirstStep });
+
+                if (isFirstStep) {
+                    syncBaselineFromResponse(data, { force: true });
+                } else {
+                    syncBaselineFromResponse(data);
+                }
+
+                latestHash = baseHash;
+                latestByteLength = baseByteLengthWhenMemorized;
+                if (typeof data.fileSize === "number" && data.fileSize >= 0) {
+                    latestFileSize = data.fileSize;
+                }
+
+                const actualStart = typeof data.startOffset === "number"
+                    ? data.startOffset
+                    : (cursorOffset ?? 0);
+                const nextEnd = typeof data.endOffset === "number" ? data.endOffset : actualStart;
+
+                if (finalStartOffset === null) {
+                    finalStartOffset = actualStart;
+                    finalStartLineNumber = data.startLineNumber ?? requestedStartLine;
+                }
+
+                const chunkText = data.content ?? "";
+                const consumed = Math.max(0, nextEnd - actualStart);
+
+                if (consumed <= 0 || nextEnd <= actualStart || (prevCursorOffset !== null && nextEnd <= prevCursorOffset)) {
+                    if (finalEndOffset === null) {
+                        finalEndOffset = nextEnd;
+                    }
+                    break;
+                }
+
+                combinedText += chunkText;
+                finalEndOffset = nextEnd;
+                prevCursorOffset = nextEnd;
+                cursorOffset = nextEnd;
+                remaining -= consumed;
+
+                if (cursorOffset >= latestFileSize) {
+                    break;
+                }
+            }
+
+            startOffset = finalStartOffset ?? 0;
+            endOffset = finalEndOffset ?? startOffset;
+            startLineNumber = finalStartLineNumber;
+            totalBytes = latestFileSize;
+            if (baseSizeWhenMemorized === null) {
+                setBaselineExplicitly(latestFileSize, latestHash, latestByteLength);
+            }
+
+            resetEditorValue(combinedText, { scrollToEnd: false });
+            const trimmedHead = trimHeadIfNeeded();
+
+            const notes = [`${requestedStartLine}行目指定 [${startOffset} .. ${endOffset}) から読込 (${step}分割 / 要求 ${initMb} MB)`];
+            if (trimmedHead > 0) {
+                notes.push(`先頭 ${formatMb(trimmedHead)} 切り捨て`);
+            }
+            render(notes.join("・"));
+        } catch (err) {
+            if (err instanceof FileReplacedError) {
+                handleFileReplaced(err);
+                return;
+            }
+            setStatusMessage(`行指定読み込みエラー: ${err.message}`, true);
+        } finally {
+            isBusy = false;
+            activeActionKey = null;
+            render();
+        }
+    }
+
+    async function runInit(origin = "head", { silentStatus = false, actionKey = null } = {}) {
+        if (!editor || isBusy) return;
+        isBusy = true;
+        activeActionKey = actionKey;
+        clearBaseline();
+
+        const { mb, bytes: initBytes } = getInitConfig();
+        const { bytes: maxRetainedBytes } = getMaxRetainedConfig();
+        const targetBytes = Math.min(initBytes, maxRetainedBytes);
+        if (!silentStatus) {
+            setStatusMessage("", false);
+        }
+        render();
+
+        try {
+            let remaining = targetBytes;
+            let combinedText = "";
+            let finalStartOffset = null;
+            let finalEndOffset = null;
+            let finalStartLineNumber = 1;
+            let latestFileSize = 0;
+            let step = 0;
+
+            if (origin === "head") {
+                let cursorOffset = 0;
+                let prevCursorOffset = null;
+                while (remaining > 0 && step < MAX_SPLIT_STEPS) {
+                    step++;
+                    const reqChunk = Math.min(MAX_REQUEST_CHUNK_BYTES, remaining);
+                    setStatusMessage(`[${getSelectedTargetId()}] 先頭から分割読み込み中 (${step}回目 / 最大2MB単位 / 目標 ${formatMb(targetBytes)})...`, false);
+
+                    const data = await callSliceApi({
+                        mode: "init",
+                        origin: "head",
+                        startOffset: String(cursorOffset),
+                        chunkBytes: String(reqChunk)
+                    }, { includeBaseline: step > 1 });
+
+                    if (typeof data.fileSize === "number" && data.fileSize >= 0) {
+                        latestFileSize = data.fileSize;
+                    }
+                    if (step === 1) {
+                        syncBaselineFromResponse(data, { force: true });
+                    } else {
+                        syncBaselineFromResponse(data);
+                    }
+
+                    if (finalStartOffset === null) {
+                        finalStartOffset = data.startOffset ?? cursorOffset;
+                        finalStartLineNumber = data.startLineNumber ?? 1;
+                    }
+
+                    const chunkText = data.content ?? "";
+                    const nextEnd = data.endOffset ?? cursorOffset;
+                    const consumed = Math.max(0, nextEnd - cursorOffset);
+
+                    if (consumed <= 0 || nextEnd <= cursorOffset || (prevCursorOffset !== null && nextEnd <= prevCursorOffset)) {
+                        break;
+                    }
+
+                    combinedText += chunkText;
+                    finalEndOffset = nextEnd;
+                    prevCursorOffset = nextEnd;
+                    cursorOffset = nextEnd;
+                    remaining -= consumed;
+
+                    if (cursorOffset >= latestFileSize) {
+                        break;
+                    }
+                }
+
+                startOffset = finalStartOffset ?? 0;
+                endOffset = finalEndOffset ?? startOffset;
+                startLineNumber = finalStartLineNumber;
+                totalBytes = latestFileSize;
+                resetEditorValue(combinedText, { scrollToEnd: false });
+                trimTailIfNeeded();
+            } else {
+                let cursorOffset = null;
+                let prevStartOffset = null;
+
+                while (remaining > 0 && step < MAX_SPLIT_STEPS) {
+                    step++;
+                    const reqChunk = Math.min(MAX_REQUEST_CHUNK_BYTES, remaining);
+                    setStatusMessage(`[${getSelectedTargetId()}] 末尾から分割読み込み中 (${step}回目 / 最大2MB単位 / 目標 ${formatMb(targetBytes)})...`, false);
+
+                    const params = {
+                        mode: "init",
+                        origin: "tail",
+                        chunkBytes: String(reqChunk)
+                    };
+                    if (cursorOffset !== null) {
+                        params.startOffset = String(cursorOffset);
+                    }
+
+                    const data = await callSliceApi(params, { includeBaseline: step > 1 });
+                    if (typeof data.fileSize === "number" && data.fileSize >= 0) {
+                        latestFileSize = data.fileSize;
+                    }
+                    if (step === 1) {
+                        syncBaselineFromResponse(data, { force: true });
+                    } else {
+                        syncBaselineFromResponse(data);
+                    }
+
+                    const chunkText = data.content ?? "";
+                    const nextStart = data.startOffset ?? 0;
+                    const nextEnd = data.endOffset ?? latestFileSize;
+                    const consumed = Math.max(0, nextEnd - nextStart);
+
+                    if (finalEndOffset === null) {
+                        finalEndOffset = nextEnd;
+                    }
+
+                    if (consumed <= 0 || (prevStartOffset !== null && nextStart >= prevStartOffset)) {
+                        if (finalStartOffset === null) {
+                            finalStartOffset = nextStart;
+                        }
+                        break;
+                    }
+
+                    combinedText = chunkText + combinedText;
+                    finalStartOffset = nextStart;
+                    finalStartLineNumber = data.startLineNumber ?? 1;
+                    prevStartOffset = nextStart;
+                    cursorOffset = nextStart;
+                    remaining -= consumed;
+
+                    if (cursorOffset <= 0) {
+                        break;
+                    }
+                }
+
+                startOffset = finalStartOffset ?? 0;
+                endOffset = finalEndOffset ?? 0;
+                startLineNumber = finalStartLineNumber;
+                totalBytes = latestFileSize;
+                resetEditorValue(combinedText, { scrollToEnd: true });
+                trimHeadIfNeeded();
+            }
+
+            render(
+                origin === "head"
+                    ? `先頭から読み込み完了（${step}分割 / 要求 ${mb} MB）`
+                    : `末尾から読み込み完了（${step}分割 / 要求 ${mb} MB）`
+            );
+        } catch (err) {
+            if (err instanceof FileReplacedError) {
+                handleFileReplaced(err);
+                return;
+            }
+            setStatusMessage(`読み込みエラー: ${err.message}`, true);
+        } finally {
+            isBusy = false;
+            activeActionKey = null;
+            render();
+        }
+    }
+
+    async function runPrev() {
+        if (!editor || isBusy || !canLoadPrev()) {
+            render("これ以上前は読み込めません");
+            return;
+        }
+        isBusy = true;
+        activeActionKey = "prev";
+
+        const { mb, bytes: targetBytes } = getUpdateConfig();
+        render();
+
+        try {
+            let remaining = targetBytes;
+            let totalPrepended = "";
+            let totalAddedNewlines = 0;
+            let cursorOffset = startOffset;
+            let step = 0;
+
+            while (remaining > 0 && cursorOffset > 0 && step < MAX_SPLIT_STEPS) {
+                step++;
+                const reqChunk = Math.min(MAX_REQUEST_CHUNK_BYTES, remaining);
+                const data = await callSliceApi({
+                    mode: "prev",
+                    endOffset: String(cursorOffset),
+                    chunkBytes: String(reqChunk)
+                });
+
+                syncBaselineFromResponse(data);
+                applyTotalBytes(data.fileSize);
+
+                if (typeof data.startOffset === "number" && data.startOffset < cursorOffset) {
+                    const consumed = cursorOffset - data.startOffset;
+                    totalPrepended = (data.content ?? "") + totalPrepended;
+                    totalAddedNewlines += countNewlines(data.content ?? "");
+                    cursorOffset = data.startOffset;
+                    remaining -= consumed;
+                } else {
+                    break;
+                }
+            }
+
+            if (cursorOffset < startOffset) {
+                startLineNumber = Math.max(1, startLineNumber - totalAddedNewlines);
+                startOffset = cursorOffset;
+
+                if (totalPrepended) {
+                    prependDiffToEditor(totalPrepended, totalAddedNewlines);
+                }
+                const trimmedTailBytes = trimTailIfNeeded();
+
+                const notes = [`前方を差分追記 (${mb} MB / ${step}分割)`];
+                if (trimmedTailBytes > 0) {
+                    notes.push(`末尾 ${formatMb(trimmedTailBytes)} 切り捨て`);
+                }
+                render(notes.join("・"));
+            } else {
+                render("これ以上前は読み込めません");
+            }
+        } catch (err) {
+            if (err instanceof FileReplacedError) {
+                handleFileReplaced(err);
+                return;
+            }
+            setStatusMessage(`前方読み込みエラー: ${err.message}`, true);
+        } finally {
+            isBusy = false;
+            activeActionKey = null;
+            render();
+        }
+    }
+
+    async function runNext({ autoScrollIfBottom = false, silent = false } = {}) {
+        if (!editor || isBusy || !canLoadNext()) {
+            if (!silent) render();
+            return;
+        }
+        isBusy = true;
+        activeActionKey = silent ? null : "next";
+        const { mb, bytes: targetBytes } = getUpdateConfig();
+        if (!silent) render();
+
+        try {
+            let remaining = targetBytes;
+            let totalAppended = "";
+            let cursorOffset = endOffset;
+            let step = 0;
+
+            while (remaining > 0 && cursorOffset < totalBytes && step < MAX_SPLIT_STEPS) {
+                step++;
+                const reqChunk = Math.min(MAX_REQUEST_CHUNK_BYTES, remaining);
+                const data = await callSliceApi({
+                    mode: "next",
+                    startOffset: String(cursorOffset),
+                    chunkBytes: String(reqChunk)
+                });
+
+                syncBaselineFromResponse(data);
+                applyTotalBytes(data.fileSize);
+
+                if (typeof data.endOffset === "number" && data.endOffset > cursorOffset) {
+                    const consumed = data.endOffset - cursorOffset;
+                    totalAppended += (data.content ?? "");
+                    cursorOffset = data.endOffset;
+                    remaining -= consumed;
+                } else {
+                    break;
+                }
+            }
+
+            if (cursorOffset > endOffset) {
+                const shouldScroll = autoScrollIfBottom && isNearBottom();
+
+                endOffset = cursorOffset;
+                if (totalAppended) {
+                    appendDiffToEditor(totalAppended, shouldScroll);
+                }
+                const trimmedHeadBytes = trimHeadIfNeeded();
+
+                if (shouldScroll) {
+                    scrollToBottomOnly();
+                }
+
+                const notes = [`後方を差分追記 (${mb} MB)`];
+                if (trimmedHeadBytes > 0) {
+                    notes.push(`先頭 ${formatMb(trimmedHeadBytes)} 切り捨て`);
+                }
+                render(notes.join("・"));
+            } else if (!silent) {
+                render();
+            }
+        } catch (err) {
+            if (err instanceof FileReplacedError) {
+                handleFileReplaced(err);
+                return;
+            }
+            setStatusMessage(`後方読み込みエラー: ${err.message}`, true);
+        } finally {
+            isBusy = false;
+            activeActionKey = null;
+            render();
+        }
+    }
+
+    async function pollTotalBytes() {
+        if (!editor || !sizePollEnabled || isBusy || endOffset === null) return;
+
+        try {
+            const data = await callSliceApi({ mode: "size" });
+            syncBaselineFromResponse(data);
+            const { changed } = applyTotalBytes(data.fileSize);
+            const { changed: linesChanged } = applyKnownTotalLines(data.totalLines);
+
+            if (!autoReadEnabled) {
+                if (changed || linesChanged) {
+                    render(canLoadNext() ? "新着サイズを検知（後続あり）" : "サイズ更新");
+                } else {
+                    render();
+                }
+            }
+        } catch (err) {
+            if (err instanceof FileReplacedError) {
+                handleFileReplaced(err);
+                return;
+            }
+            setStatusMessage(`サイズ監視エラー: ${err.message}`, true);
+        }
+    }
+
+    function startSizePolling() {
+        stopSizePolling();
+        if (!sizePollEnabled) return;
+        sizePollTimerId = window.setInterval(pollTotalBytes, SIZE_POLL_INTERVAL_MS);
+    }
+
+    function stopSizePolling() {
+        if (sizePollTimerId !== null) {
+            window.clearInterval(sizePollTimerId);
+            sizePollTimerId = null;
+        }
+    }
+
+    function startAutoReadPolling() {
+        stopAutoReadPolling();
+        if (!autoReadEnabled) return;
+        autoReadTimerId = window.setInterval(() => {
+            if (autoReadEnabled && !isBusy && canLoadNext()) {
+                runNext({ autoScrollIfBottom: true, silent: true });
+            }
+        }, AUTO_READ_POLL_INTERVAL_MS);
+    }
+
+    function stopAutoReadPolling() {
+        if (autoReadTimerId !== null) {
+            window.clearInterval(autoReadTimerId);
+            autoReadTimerId = null;
+        }
+    }
+
+    async function switchTarget() {
+        if (!editor || isBusy) return;
+        currentTargetId = targetSelect.value;
+        clearBaseline();
+        startOffset = null;
+        endOffset = null;
+        startLineNumber = 1;
+        totalBytes = 0;
+        knownTotalLines = null;
+        resetEditorValue("", { scrollToEnd: false });
+        await runInit("head");
+        startSizePolling();
+        startAutoReadPolling();
+    }
+
+    gearSettingsBtn.addEventListener("click", () => {
+        const isOpen = settingsDrawer.classList.toggle("is-open");
+        gearSettingsBtn.classList.toggle("gear-open", isOpen);
+        gearSettingsBtn.setAttribute("aria-expanded", String(isOpen));
+    });
+
+    maxTokenLineLengthInput.addEventListener("change", () => {
+        const nextLen = getMaxTokenLineLengthConfig();
+        editorPrefs.maxTokenizationLineLength = nextLen;
+        saveEditorPrefsToStorage();
+        applyEditorMaxTokenLengthOption();
+        render(`ハイライト上限長を ${nextLen} 文字に設定しました`);
+    });
+
+    editorLanguageSelect.addEventListener("change", () => {
+        const nextLang = normalizeEditorLanguage(editorLanguageSelect.value);
+        editorLanguageSelect.value = nextLang;
+        editorPrefs.language = nextLang;
+        saveEditorPrefsToStorage();
+        applyEditorLanguageAndTheme();
+        render(`言語 (Language) を「${nextLang}」に変更しました`);
+    });
+
+    toggleTagRulesBtn.addEventListener("click", () => {
+        tagRulesPanel.classList.toggle("is-open");
+    });
+
+    addTagRuleBtn.addEventListener("click", () => {
+        const pattern = newTagPatternInput.value.trim();
+        if (!pattern) {
+            setStatusMessage("タグのパターンを入力してください", true);
+            newTagPatternInput.focus();
+            return;
+        }
+        const color = normalizeHexColor(newTagColorPicker.value, "#ffffff");
+        tagRules.push({
+            id: `rule-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+            pattern,
+            color
+        });
+        newTagPatternInput.value = "";
+        saveTagRulesToStorage();
+        applyTagRulesToMonaco();
+        renderTagRuleList();
+        render(`タグ色分け「${pattern}」を追加して保存しました`);
+    });
+
+    newTagPatternInput.addEventListener("keydown", (e) => {
+        if (e.key === "Enter") {
+            e.preventDefault();
+            addTagRuleBtn.click();
+        }
+    });
+
+    resetTagRulesBtn.addEventListener("click", () => {
+        tagRules = DEFAULT_TAG_RULES.map((r) => ({ ...r }));
+        saveTagRulesToStorage();
+        applyTagRulesToMonaco();
+        renderTagRuleList();
+        render("タグ色分け設定を初期値に戻して保存しました");
+    });
+
+    targetSelect.addEventListener("change", switchTarget);
+
+    reloadTargetsBtn.addEventListener("click", async () => {
+        if (!editor || isBusy) return;
+        isBusy = true;
+        activeActionKey = "reloadTargets";
+        render();
+        try {
+            await loadTargets();
+            render("監視対象一覧を更新");
+        } catch (err) {
+            setStatusMessage(`一覧取得エラー: ${err.message}`, true);
+        } finally {
+            isBusy = false;
+            activeActionKey = null;
+            render();
+        }
+    });
+
+    seekBtn.addEventListener("click", runSeek);
+    seekLineBtn.addEventListener("click", runSeekLine);
+
+    prevBtn.addEventListener("click", runPrev);
+    nextBtn.addEventListener("click", () => runNext({ autoScrollIfBottom: true }));
+
+    autoReadToggleBtn.addEventListener("click", async () => {
+        if (!editor) return;
+
+        if (!autoReadEnabled) {
+            if (isBusy) return;
+            autoReadEnabled = true;
+            render("自動読み込みONのため末尾から初期化中...");
+            await runInit("tail", { silentStatus: true });
+            if (autoReadEnabled) {
+                startAutoReadPolling();
+                if (!isBusy && canLoadNext()) {
+                    await runNext({ autoScrollIfBottom: true, silent: true });
+                }
+            }
+        } else {
+            autoReadEnabled = false;
+            stopAutoReadPolling();
+            render("自動読み込みを停止しました");
+        }
+    });
+
+    sizePollCheckbox.addEventListener("change", () => {
+        sizePollEnabled = sizePollCheckbox.checked;
+        if (sizePollEnabled) {
+            startSizePolling();
+            pollTotalBytes();
+        } else {
+            stopSizePolling();
+        }
+        render();
+    });
+
+    wordWrapCheckbox.addEventListener("change", () => {
+        wordWrapEnabled = wordWrapCheckbox.checked;
+        applyWordWrapOption();
+        render(wordWrapEnabled ? "折り返し ON" : "折り返し OFF");
+    });
+
+    loadHeadBtn.addEventListener("click", async () => {
+        await runInit("head", { actionKey: "head" });
+        if (editor) {
+            editor.setPosition({ lineNumber: 1, column: 1 });
+            editor.focus();
+        }
+    });
+
+    loadTailBtn.addEventListener("click", async () => {
+        await runInit("tail", { actionKey: "tail" });
+        if (editor) {
+            const lastLine = Math.max(1, getModelLineCount());
+            editor.setPosition({ lineNumber: lastLine, column: 1 });
+            editor.focus();
+        }
+    });
+
+    renderTagRuleList();
+
+    require.config({
+        paths: { vs: "https://cdnjs.cloudflare.com/ajax/libs/monaco-editor/0.52.2/min/vs" }
+    });
+
+    require(["vs/editor/editor.main"], function () {
+        monaco.languages.register({ id: "log" });
+        monacoReady = true;
+
+        editor = monaco.editor.create(editorContainer, {
+            value: "",
+            language: editorPrefs.language,
+            maxTokenizationLineLength: editorPrefs.maxTokenizationLineLength,
+            theme: "vs-dark",
+            readOnly: true,
+            automaticLayout: true,
+            minimap: { enabled: false },
+            scrollBeyondLastLine: false,
+            wordWrap: "off",
+            renderLineHighlight: "all",
+            occurrencesHighlight: "singleFile",
+            selectionHighlight: true,
+            lineNumbers: (lineNo) => String(startLineNumber + lineNo - 1)
+        });
+
+        applyTagRulesToMonaco();
+
+        loadTargets()
+            .then(() => runInit("head"))
+            .then(() => {
+                startSizePolling();
+                startAutoReadPolling();
+            })
+            .catch((err) => {
+                setStatusMessage(`初期化エラー: ${err.message}`, true);
+            });
+    });
+</script>
+</body>
+</html>
