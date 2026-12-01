@@ -184,7 +184,7 @@ public class LogViewerServlet extends HttpServlet {
             return;
         }
 
-        FileSnapshot snapshot = memorizedSnapshot.withRefreshedHead(targetFile);
+        FileSnapshot snapshot = memorizedSnapshot.refresh(targetFile);
 
         try {
             LogSlice slice = LogSliceReader.readPrevSlice(
@@ -213,7 +213,7 @@ public class LogViewerServlet extends HttpServlet {
             return;
         }
 
-        FileSnapshot snapshot = memorizedSnapshot.withRefreshedHead(targetFile);
+        FileSnapshot snapshot = memorizedSnapshot.refresh(targetFile);
 
         try {
             LogSlice slice = LogSliceReader.readNextSlice(
@@ -239,7 +239,7 @@ public class LogViewerServlet extends HttpServlet {
             return;
         }
 
-        FileSnapshot snapshot = memorizedSnapshot.withRefreshedHead(targetFile);
+        FileSnapshot snapshot = memorizedSnapshot.refresh(targetFile);
 
         try {
             LogSlice slice = LogSliceReader.seekSlice(
@@ -265,7 +265,7 @@ public class LogViewerServlet extends HttpServlet {
             return;
         }
 
-        FileSnapshot snapshot = memorizedSnapshot.withRefreshedHead(targetFile);
+        FileSnapshot snapshot = memorizedSnapshot.refresh(targetFile);
 
         try {
             LogSlice slice = LogSliceReader.seekLineSlice(
@@ -295,7 +295,7 @@ public class LogViewerServlet extends HttpServlet {
             return;
         }
 
-        FileSnapshot snapshot = memorizedSnapshot.withRefreshedHead(targetFile);
+        FileSnapshot snapshot = memorizedSnapshot.refresh(targetFile);
         try {
             long totalLines = resolveTotalLinesForPolling(targetId, targetFile, snapshot, fileSize);
             resp.getWriter().write(buildSizeJson(targetId, fileSize, snapshot, totalLines));

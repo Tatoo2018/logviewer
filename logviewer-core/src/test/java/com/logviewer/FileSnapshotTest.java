@@ -76,7 +76,7 @@ class FileSnapshotTest {
         FileSnapshot initial = FileSnapshot.capture(file);
         Files.writeString(file, "DEFGHIJKLMNOPQRSTUVWXYZ0123456789", StandardCharsets.UTF_8, StandardOpenOption.APPEND);
 
-        FileSnapshot refreshed = initial.withRefreshedHead(file);
+        FileSnapshot refreshed = initial.refresh(file);
 
         assertNotNull(refreshed);
         assertNotNull(refreshed.hash());
