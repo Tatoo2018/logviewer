@@ -11,6 +11,9 @@ permissions:
 
 env:
   STAGING_DIR: site-staging
+  CORE_JAR_NAME: logviewer-core.jar
+  SERVLET_WAR_NAME: logviewer-servlet-1.0-SNAPSHOT.war
+  LAUNCHER_JAR_NAME: logviewer-testluncher-1.0-SNAPSHOT-all.jar
 
 jobs:
   build-and-deploy:
@@ -43,9 +46,9 @@ jobs:
 
           cp -r logviewer-core/build/docs/javadoc/. "${BRANCH_STAGING_DIR}/javadoc/"
 
-          cp logviewer-core/build/libs/*.jar "${BRANCH_STAGING_DIR}/downloads/"
-          cp logviewer-servlet/build/libs/*.war "${BRANCH_STAGING_DIR}/downloads/"
-          cp logviewer-testluncher/build/libs/*.jar "${BRANCH_STAGING_DIR}/downloads/"
+          cp "logviewer-core/build/libs/${{ env.CORE_JAR_NAME }}" "${BRANCH_STAGING_DIR}/downloads/"
+          cp "logviewer-servlet/build/libs/${{ env.SERVLET_WAR_NAME }}" "${BRANCH_STAGING_DIR}/downloads/"
+          cp "logviewer-testluncher/build/libs/${{ env.LAUNCHER_JAR_NAME }}" "${BRANCH_STAGING_DIR}/downloads/"
 
           touch "${BRANCH_STAGING_DIR}/.nojekyll"
 
@@ -68,6 +71,9 @@ jobs:
           sed -i "s|{{HOME_URL}}|${HOME_URL//|/\\|}|g" "$TARGET_PATH"
           sed -i "s|{{JAVADOC_URL}}|${JAVADOC_URL//|/\\|}|g" "$TARGET_PATH"
           sed -i "s|{{DOWNLOADS_URL}}|${DOWNLOADS_URL//|/\\|}|g" "$TARGET_PATH"
+          sed -i "s|{{CORE_JAR_NAME}}|${{ env.CORE_JAR_NAME//|/\\|}}|g" "$TARGET_PATH"
+          sed -i "s|{{SERVLET_WAR_NAME}}|${{ env.SERVLET_WAR_NAME//|/\\|}}|g" "$TARGET_PATH"
+          sed -i "s|{{LAUNCHER_JAR_NAME}}|${{ env.LAUNCHER_JAR_NAME//|/\\|}}|g" "$TARGET_PATH"
 
       - name: Deploy to GitHub Pages
         uses: JamesIves/github-pages-deploy-action@v4
