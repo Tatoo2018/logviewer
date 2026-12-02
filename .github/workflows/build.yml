@@ -11,9 +11,9 @@ permissions:
 
 env:
   STAGING_DIR: site-staging
-  CORE_JAR_NAME: logviewer-core.jar
-  SERVLET_WAR_NAME: logviewer-servlet-1.0-SNAPSHOT.war
-  LAUNCHER_JAR_NAME: logviewer-testluncher-1.0-SNAPSHOT-all.jar
+  CORE_JAR_NAME: logviewer-core-0.0.1-SNAPSHOT.jar
+  SERVLET_WAR_NAME: logviewer-servlet-0.0.1-SNAPSHOT.war
+  LAUNCHER_JAR_NAME: logviewer-testluncher-0.0.1-SNAPSHOT-all.jar
 
 jobs:
   build-and-deploy:
