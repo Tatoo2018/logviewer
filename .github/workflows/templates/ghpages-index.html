@@ -233,10 +233,10 @@
       <div class="branch-title">{{BRANCH_NAME}} ブランチから生成されたページ</div>
       <div class="branch-desc">
         このページのJavadoc・成果物は <strong>{{BRANCH_NAME}}</strong> ブランチのビルド結果です。
-        ブランチページ: <a href="./index.html">{{HOME_URL}}</a>
+        ブランチのソース: <a href="{{REPO_URL}}/tree/{{BRANCH_NAME}}" target="_blank" rel="noopener noreferrer">{{REPO_URL}}/tree/{{BRANCH_NAME}}</a>
       </div>
     </div>
-    <a class="btn" href="./index.html">{{BRANCH_NAME}} ページへ</a>
+    <a class="btn" href="{{REPO_URL}}/tree/{{BRANCH_NAME}}" target="_blank" rel="noopener noreferrer">{{BRANCH_NAME}} ブランチを見る</a>
   </section>
 
   <section class="section">
@@ -257,30 +257,30 @@
     <ul class="card-list">
       <li class="card-item">
         <div>
-          <div class="item-title">logviewer-core.jar</div>
+          <div class="item-title">{{CORE_JAR_NAME}}</div>
           <div class="item-desc">ログ読み込み・キャッシュ・スライス処理などのコアライブラリJARです。</div>
         </div>
-        <a class="btn" href="./downloads/logviewer-core.jar" download>ダウンロード</a>
+        <a class="btn" href="./downloads/{{CORE_JAR_NAME}}" download>ダウンロード</a>
       </li>
       <li class="card-item">
         <div>
-          <div class="item-title">logviewer-servlet-1.0-SNAPSHOT.war</div>
+          <div class="item-title">{{SERVLET_WAR_NAME}}</div>
           <div class="item-desc">サーブレット／Web環境向けデプロイ用のWARアーカイブです。</div>
         </div>
-        <a class="btn" href="./downloads/logviewer-servlet-1.0-SNAPSHOT.war" download>ダウンロード</a>
+        <a class="btn" href="./downloads/{{SERVLET_WAR_NAME}}" download>ダウンロード</a>
       </li>
       <li class="card-item">
         <div>
-          <div class="item-title">logviewer-testluncher-1.0-SNAPSHOT-all.jar</div>
+          <div class="item-title">{{LAUNCHER_JAR_NAME}}</div>
           <div class="item-desc">動作確認・起動検証用のSwingランチャーJARです。</div>
         </div>
-        <a class="btn" href="./downloads/logviewer-testluncher-1.0-SNAPSHOT-all.jar" download>ダウンロード</a>
+        <a class="btn" href="./downloads/{{LAUNCHER_JAR_NAME}}" download>ダウンロード</a>
       </li>
     </ul>
   </section>
 
   <footer class="footer">
-    <div>生成元ブランチ ({{BRANCH_NAME}}): <a href="./index.html">{{HOME_URL}}</a></div>
+    <div>生成元ブランチ ({{BRANCH_NAME}}): <a href="{{REPO_URL}}/tree/{{BRANCH_NAME}}" target="_blank" rel="noopener noreferrer">{{REPO_URL}}/tree/{{BRANCH_NAME}}</a></div>
     <div>GitHubプロジェクト: <a href="{{REPO_URL}}" target="_blank" rel="noopener noreferrer">{{REPO_URL}}</a></div>
     <div>ポータルTOP: <a href="../">TOP</a></div>
   </footer>
