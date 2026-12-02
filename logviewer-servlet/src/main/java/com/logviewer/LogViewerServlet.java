@@ -11,7 +11,6 @@ import jakarta.servlet.http.HttpServlet;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
-import java.io.UncheckedIOException;
 import java.nio.channels.SeekableByteChannel;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -20,6 +19,8 @@ import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
 
@@ -32,6 +33,7 @@ public class LogViewerServlet extends HttpServlet {
     public static final long MIN_CHUNK_BYTES = 1L;
     public static final long MAX_CHUNK_BYTES = 2L * ONE_MB;
 
+    private static final Logger LOGGER = Logger.getLogger(LogViewerServlet.class.getName());
     private static final ObjectMapper JSON_MAPPER = new ObjectMapper();
 
     private static volatile Map<String, Path> configuredTargets = Collections.emptyMap();
@@ -137,6 +139,8 @@ public class LogViewerServlet extends HttpServlet {
                 throw new IllegalArgumentException("Invalid mode. Use list, init, prev, next, seek, seekLine, or size");
             }
 
+            logRequestParams(mode, req);
+
             switch (mode) {
                 case LIST -> handleListMode(resp);
                 case INIT -> handleInitMode(req, resp);
@@ -149,6 +153,55 @@ public class LogViewerServlet extends HttpServlet {
         } catch (IllegalArgumentException e) {
             resp.setStatus(HttpServletResponse.SC_BAD_REQUEST);
             resp.getWriter().write(toJson(new ErrorResponse(e.getMessage())));
+        }
+    }
+
+    private void logRequestParams(RequestMode mode, HttpServletRequest req) {
+        if (!LOGGER.isLoggable(Level.INFO)) {
+            return;
+        }
+        String target = req.getParameter("target");
+        String chunkBytes = req.getParameter("chunkBytes");
+        String snapSize = req.getParameter("snapshotSize");
+        String snapBytes = req.getParameter("snapshotHashBytes");
+        String rawHash = req.getParameter("snapshotHash");
+        String hashSummary = (rawHash != null && !rawHash.isBlank())
+                ? rawHash.substring(0, Math.min(8, rawHash.length())) + "..."
+                : "none";
+
+        String details = switch (mode) {
+            case LIST -> "";
+            case INIT -> "target=" + target
+                    + ", origin=" + req.getParameter("origin")
+                    + ", chunkBytes=" + chunkBytes;
+            case PREV -> "target=" + target
+                    + ", endOffset=" + req.getParameter("endOffset")
+                    + ", chunkBytes=" + chunkBytes
+                    + ", snapSize=" + snapSize
+                    + ", snapBytes=" + snapBytes
+                    + ", snapHash=" + hashSummary;
+            case NEXT, SEEK -> "target=" + target
+                    + ", startOffset=" + req.getParameter("startOffset")
+                    + ", chunkBytes=" + chunkBytes
+                    + ", snapSize=" + snapSize
+                    + ", snapBytes=" + snapBytes
+                    + ", snapHash=" + hashSummary;
+            case SEEK_LINE -> "target=" + target
+                    + ", startLine=" + req.getParameter("startLine")
+                    + ", chunkBytes=" + chunkBytes
+                    + ", snapSize=" + snapSize
+                    + ", snapBytes=" + snapBytes
+                    + ", snapHash=" + hashSummary;
+            case SIZE -> "target=" + target
+                    + ", snapSize=" + snapSize
+                    + ", snapBytes=" + snapBytes
+                    + ", snapHash=" + hashSummary;
+        };
+
+        if (details.isEmpty()) {
+            LOGGER.info("[REQ] mode=" + mode);
+        } else {
+            LOGGER.info("[REQ] mode=" + mode + " " + details);
         }
     }
 
