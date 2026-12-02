@@ -7,6 +7,7 @@ import java.awt.FlowLayout;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.IOException;
+import java.io.InputStream;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -17,7 +18,6 @@ import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
-import java.util.List;
 import java.util.Map;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
@@ -45,6 +45,7 @@ import org.apache.catalina.startup.Tomcat;
 
 public class LogViewerServerSwingApp extends JFrame {
 
+    private static final String INDEX_HTML_RESOURCE = "/com/logviewer/webapp/index.html";
     private static final DateTimeFormatter TS_FORMAT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss.SSS");
     private static final long TARGET_THREE_MB = 3L * 1024L * 1024L;
     private static final int NORMAL_INITIAL_LINES = 400;
@@ -588,28 +589,16 @@ public class LogViewerServerSwingApp extends JFrame {
 
     private static Path prepareTempWebApp() throws IOException {
         Path docBase = Files.createTempDirectory("tomcat-webapp-");
-        try (var in = LogViewerServerSwingApp.class.getResourceAsStream("/webapp/index.html")) {
-            if (in != null) {
-                Files.copy(in, docBase.resolve("index.html"), StandardCopyOption.REPLACE_EXISTING);
-                return docBase;
+        try (InputStream in = LogViewerServerSwingApp.class.getResourceAsStream(INDEX_HTML_RESOURCE)) {
+            if (in == null) {
+                throw new IOException("Classpath resource not found: " + INDEX_HTML_RESOURCE);
             }
+            Files.copy(in, docBase.resolve("index.html"), StandardCopyOption.REPLACE_EXISTING);
+            return docBase;
+        } catch (IOException ex) {
+            deleteDirectoryQuietly(docBase);
+            throw ex;
         }
-        Path sourceIndexHtml = resolveSourceIndexHtml();
-        Files.copy(sourceIndexHtml, docBase.resolve("index.html"), StandardCopyOption.REPLACE_EXISTING);
-        return docBase;
-    }
-
-    private static Path resolveSourceIndexHtml() throws IOException {
-        List<Path> candidates = List.of(
-                Path.of("src/main/webapp/index.html"),
-                Path.of("logviewer-servlet/src/main/webapp/index.html")
-        );
-        for (Path candidate : candidates) {
-            if (Files.isRegularFile(candidate)) {
-                return candidate.toAbsolutePath().normalize();
-            }
-        }
-        throw new IOException("index.html not found in classpath (/webapp/index.html) or webapp directories: " + candidates);
     }
 
     private void stopTomcatAsync() {
