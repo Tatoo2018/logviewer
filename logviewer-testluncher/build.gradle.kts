@@ -4,7 +4,7 @@ plugins {
 }
 
 
-version = "1.0-SNAPSHOT"
+version = "0.0.1-SNAPSHOT"
 val tomcatVersion = "11.0.29"
 
 repositories {
