@@ -2,6 +2,7 @@ package com.logviewer;
 
 import com.logviewer.LogSliceReader.InitOrigin;
 import com.logviewer.LogSliceReader.InvalidLineLookupException;
+import com.logviewer.LogSliceReader.LineMatchResult;
 import com.logviewer.LogSliceReader.LogSlice;
 import com.logviewer.LogSliceReader.SliceResponseData;
 import jakarta.servlet.ServletConfig;
@@ -21,18 +22,19 @@ import java.util.List;
 import java.util.Map;
 import java.util.logging.Level;
 import java.util.logging.Logger;
-import tools.jackson.core.JacksonException;
-import tools.jackson.databind.ObjectMapper;
-import com.logviewer.LogSliceReader.LineMatchResult;
 import java.util.regex.Pattern;
 import java.util.regex.PatternSyntaxException;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
 
 @WebServlet("/api/log")
 public class LogViewerServlet extends HttpServlet {
 
-
     public static final long DEFAULT_SEARCH_MAX_MATCHES = 200L;
     public static final long MAX_SEARCH_MAX_MATCHES = 2_000L;
+
+    public static final long DEFAULT_INDEX_MAX_LINES = 100_000L;
+    public static final long MAX_INDEX_MAX_LINES = 1_000_000L;
 
     public static final String PARAM_LOG_TARGETS = "logviewer.targets";
     public static final long ONE_MB = 1024L * 1024L;
@@ -127,14 +129,16 @@ public class LogViewerServlet extends HttpServlet {
     }
 
     public enum RequestMode {
-        LIST,      // 監視対象一覧
-        INIT,      // 初期化
-        PREV,      // 前方読み込み
-        NEXT,      // 後方読み込み
-        SEEK,      // 指定オフセット範囲読み込み
-        SEEK_LINE, // 指定開始行からの範囲読み込み
-        SIZE,       // サイズ監視
-        SEARCH     // 行単位正規表現検索
+        LIST,         // 監視対象一覧
+        INIT,         // 初期化
+        PREV,         // 前方読み込み
+        NEXT,         // 後方読み込み
+        SEEK,         // 指定オフセット範囲読み込み
+        SEEK_LINE,    // 指定開始行からの範囲読み込み
+        SIZE,         // サイズ監視
+        SEARCH,       // 行単位正規表現検索
+        INDEX,        // Luceneインデックス作成の非同期キック
+        INDEX_SEARCH  // Luceneインデックス検索
     }
 
     @Override
@@ -144,7 +148,9 @@ public class LogViewerServlet extends HttpServlet {
         try {
             RequestMode mode = resolveMode(req);
             if (mode == null) {
-                throw new IllegalArgumentException("Invalid mode. Use list, init, prev, next, seek, seekLine, or size");
+                throw new IllegalArgumentException(
+                        "Invalid mode. Use list, init, prev, next, seek, seekLine, size, search, index, or indexSearch"
+                );
             }
 
             logRequestParams(mode, req);
@@ -158,6 +164,8 @@ public class LogViewerServlet extends HttpServlet {
                 case SEEK_LINE -> handleSeekLineMode(req, resp);
                 case SIZE -> handleSizeMode(req, resp);
                 case SEARCH -> handleSearchMode(req, resp);
+                case INDEX -> handleIndexMode(req, resp);
+                case INDEX_SEARCH -> handleIndexSearchMode(req, resp);
             }
         } catch (IllegalArgumentException e) {
             resp.setStatus(HttpServletResponse.SC_BAD_REQUEST);
@@ -205,10 +213,15 @@ public class LogViewerServlet extends HttpServlet {
                     + ", snapSize=" + snapSize
                     + ", snapBytes=" + snapBytes
                     + ", snapHash=" + hashSummary;
-            case SEARCH -> "target=" + target
+            case SEARCH, INDEX_SEARCH -> "target=" + target
                     + ", fromLine=" + req.getParameter("fromLine")
                     + ", maxMatches=" + req.getParameter("maxMatches")
                     + ", qLen=" + (req.getParameter("q") != null ? req.getParameter("q").length() : 0)
+                    + ", snapSize=" + snapSize
+                    + ", snapBytes=" + snapBytes
+                    + ", snapHash=" + hashSummary;
+            case INDEX -> "target=" + target
+                    + ", maxLines=" + req.getParameter("maxLines")
                     + ", snapSize=" + snapSize
                     + ", snapBytes=" + snapBytes
                     + ", snapHash=" + hashSummary;
@@ -220,6 +233,113 @@ public class LogViewerServlet extends HttpServlet {
             LOGGER.info("[REQ] mode=" + mode + " " + details);
         }
     }
+
+    private void handleIndexSearchMode(HttpServletRequest req, HttpServletResponse resp) throws IOException {
+        String targetId = requireTargetId(req);
+        Path targetFile = requireRegularFile(targetId);
+
+        String rawQuery = req.getParameter("q");
+        if (rawQuery == null || rawQuery.isBlank()) {
+            throw new IllegalArgumentException("Missing parameter: q");
+        }
+
+        long fromLine = parseLongOrDefault(req.getParameter("fromLine"), 1L);
+        if (fromLine < 1L) {
+            throw new IllegalArgumentException("fromLine must be >= 1");
+        }
+
+        long rawMaxMatches = parseLongOrDefault(req.getParameter("maxMatches"), DEFAULT_SEARCH_MAX_MATCHES);
+        if (rawMaxMatches < 1L) {
+            throw new IllegalArgumentException("maxMatches must be >= 1");
+        }
+        long maxMatches = Math.min(rawMaxMatches, MAX_SEARCH_MAX_MATCHES);
+
+        FileSnapshot memorizedSnapshot = parseMemorizedSnapshot(req);
+
+        long fileSize = Files.size(targetFile);
+        if (handleIfFileReplaced(resp, targetId, targetFile, fileSize, memorizedSnapshot)) {
+            return;
+        }
+
+        FileSnapshot snapshot = memorizedSnapshot.refresh(targetFile);
+
+        try {
+            List<LineMatchResult> matches = LogIndexService.searchIndex(
+                    targetId,
+                    targetFile,
+                    snapshot,
+                    rawQuery,
+                    fromLine,
+                    (int) maxMatches
+            );
+            boolean limitReached = matches.size() >= maxMatches;
+            resp.getWriter().write(buildSearchJson(
+                    targetId, fileSize, snapshot, fromLine, matches, limitReached));
+        } catch (InvalidLineLookupException e) {
+            LineCashManager.clearCacheForKey(targetId);
+            FileSnapshot freshSnapshot = FileSnapshot.capture(targetFile);
+            writeReplacedResponse(resp, targetId, "line_lookup_failed", fileSize, freshSnapshot);
+        }
+    }
+
+    private void handleIndexMode(HttpServletRequest req, HttpServletResponse resp) throws IOException {
+        String targetId = requireTargetId(req);
+        Path targetFile = requireRegularFile(targetId);
+
+        long rawMaxLines = parseLongOrDefault(req.getParameter("maxLines"), DEFAULT_INDEX_MAX_LINES);
+        if (rawMaxLines < 1L) {
+            throw new IllegalArgumentException("maxLines must be >= 1");
+        }
+        long maxLines = Math.min(rawMaxLines, MAX_INDEX_MAX_LINES);
+
+        FileSnapshot memorizedSnapshot = parseMemorizedSnapshot(req);
+
+        long fileSize = Files.size(targetFile);
+        if (handleIfFileReplaced(resp, targetId, targetFile, fileSize, memorizedSnapshot)) {
+            return;
+        }
+
+        FileSnapshot snapshot = memorizedSnapshot.refresh(targetFile);
+
+        boolean accepted = LogIndexService.kickIndexing(
+                targetId,
+                targetFile,
+                snapshot,
+                maxLines
+        );
+        resp.getWriter().write(buildIndexStartJson(targetId, fileSize, snapshot, accepted, maxLines));
+    }
+
+    static String buildIndexStartJson(
+            String targetId,
+            long currentFileSize,
+            FileSnapshot snapshot,
+            boolean accepted,
+            long maxLines
+    ) {
+        SnapshotMeta meta = SnapshotMeta.from(snapshot);
+        return toJson(new IndexStartResponse(
+                false,
+                targetId,
+                accepted,
+                maxLines,
+                currentFileSize,
+                meta.snapshotSize(),
+                meta.snapshotHash(),
+                meta.snapshotHashBytes()
+        ));
+    }
+
+    private record IndexStartResponse(
+            boolean replaced,
+            String target,
+            boolean accepted,
+            long maxLines,
+            long fileSize,
+            long snapshotSize,
+            String snapshotHash,
+            int snapshotHashBytes
+    ) {}
 
     private void handleListMode(HttpServletResponse resp) throws IOException {
         resp.getWriter().write(buildTargetListJson(this.logTargets));
@@ -575,6 +695,8 @@ public class LogViewerServlet extends HttpServlet {
             case "seekline" -> RequestMode.SEEK_LINE;
             case "size" -> RequestMode.SIZE;
             case "search" -> RequestMode.SEARCH;
+            case "index" -> RequestMode.INDEX;
+            case "indexsearch" -> RequestMode.INDEX_SEARCH;
             default -> null;
         };
     }

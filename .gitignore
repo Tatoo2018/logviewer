@@ -41,3 +41,7 @@ bin/
 
 ### Mac OS ###
 .DS_Store
+
+
+### testluncherからtomcatを起動すると生成されるdocbaseのフォルダ ###
+/tomcatworkdirbytestluncher

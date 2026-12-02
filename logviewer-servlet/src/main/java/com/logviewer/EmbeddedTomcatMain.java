@@ -14,9 +14,10 @@ import org.apache.catalina.startup.Tomcat;
 public class EmbeddedTomcatMain {
 
     private static final int DEFAULT_PORT = 8080;
+    private static final Path DEFAULT_BASE_DIR = Path.of("tomcatworkdir");
     private static final Logger LOGGER = Logger.getLogger(EmbeddedTomcatMain.class.getName());
 
-    public record ServerConfig(int port) {}
+    public record ServerConfig(int port, Path baseDir) {}
 
     public static void main(String[] args) throws Exception {
         ServerConfig config = resolveConfig(args);
@@ -25,7 +26,8 @@ public class EmbeddedTomcatMain {
 
     public static ServerConfig resolveConfig(String[] args) {
         int port = resolvePort(args);
-        return new ServerConfig(port);
+        Path baseDir = resolveBaseDir(port);
+        return new ServerConfig(port, baseDir);
     }
 
     private static int resolvePort(String[] args) {
@@ -57,6 +59,20 @@ public class EmbeddedTomcatMain {
         return DEFAULT_PORT;
     }
 
+    private static Path resolveBaseDir(int port) {
+        String propBaseDir = System.getProperty("logviewer.tomcat.basedir");
+        if (propBaseDir != null && !propBaseDir.isBlank()) {
+            return Path.of(propBaseDir.trim());
+        }
+
+        String envBaseDir = System.getenv("LOGVIEWER_TOMCAT_BASEDIR");
+        if (envBaseDir != null && !envBaseDir.isBlank()) {
+            return Path.of(envBaseDir.trim());
+        }
+
+        return DEFAULT_BASE_DIR.resolve("tomcat." + port);
+    }
+
     private static int parsePortOrThrow(String raw) {
         try {
             int port = Integer.parseInt(raw.trim());
@@ -71,7 +87,11 @@ public class EmbeddedTomcatMain {
 
     private static void startServer(ServerConfig config) throws IOException, LifecycleException {
         LOGGER.log(Level.INFO, "Starting EmbeddedTomcatMain");
+        Path baseDir = config.baseDir().toAbsolutePath().normalize();
+        Files.createDirectories(baseDir);
+
         Tomcat tomcat = new Tomcat();
+        tomcat.setBaseDir(baseDir.toString());
         tomcat.setPort(config.port());
         tomcat.getConnector();
 
@@ -87,6 +107,7 @@ public class EmbeddedTomcatMain {
         LOGGER.log(
                 Level.INFO,
                 "Tomcat started port = " + tomcat.getConnector().getLocalPort()
+                        + ", baseDir = " + baseDir
                         + ", docBase = " + docBase
         );
         logServletMappings(tomcat, ctx);
