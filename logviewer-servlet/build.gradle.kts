@@ -32,6 +32,13 @@ application {
     mainClass.set("com.logviewer.EmbeddedTomcatMain")
 }
 
+tasks.named<Copy>("processResources") {
+    from("src/main/webapp") {
+        include("index.html")
+        into("com/logviewer/webapp")
+    }
+}
+
 tasks.test {
     useJUnitPlatform()
 }
