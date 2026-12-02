@@ -233,10 +233,10 @@
       <div class="branch-title">{{BRANCH_NAME}} ブランチから生成されたページ</div>
       <div class="branch-desc">
         このページのJavadoc・成果物は <strong>{{BRANCH_NAME}}</strong> ブランチのビルド結果です。
-        ブランチページ: <a href="./index.html">{{HOME_URL}}</a>
+        ブランチのソース: <a href="{{REPO_URL}}/tree/{{BRANCH_NAME}}" target="_blank" rel="noopener noreferrer">{{REPO_URL}}/tree/{{BRANCH_NAME}}</a>
       </div>
     </div>
-    <a class="btn" href="./index.html">{{BRANCH_NAME}} ページへ</a>
+    <a class="btn" href="{{REPO_URL}}/tree/{{BRANCH_NAME}}" target="_blank" rel="noopener noreferrer">{{BRANCH_NAME}} ブランチを見る</a>
   </section>
 
   <section class="section">
@@ -280,7 +280,7 @@
   </section>
 
   <footer class="footer">
-    <div>生成元ブランチ ({{BRANCH_NAME}}): <a href="./index.html">{{HOME_URL}}</a></div>
+    <div>生成元ブランチ ({{BRANCH_NAME}}): <a href="{{REPO_URL}}/tree/{{BRANCH_NAME}}" target="_blank" rel="noopener noreferrer">{{REPO_URL}}/tree/{{BRANCH_NAME}}</a></div>
     <div>GitHubプロジェクト: <a href="{{REPO_URL}}" target="_blank" rel="noopener noreferrer">{{REPO_URL}}</a></div>
     <div>ポータルTOP: <a href="../">TOP</a></div>
   </footer>
