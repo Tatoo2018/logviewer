@@ -88,5 +88,9 @@ jobs:
           folder: ${{ env.STAGING_DIR }}/${{ github.ref_name }}
           branch: gh-pages
           target-folder: ${{ github.ref_name }}
-          clean: false
+          clean: true
+          clean-exclude: |
+            index.html
+            main
+            develop
           single-commit: true
