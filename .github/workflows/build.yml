@@ -39,6 +39,9 @@ jobs:
         run: |
           BRANCH_NAME="${{ github.ref_name }}"
           BRANCH_STAGING_DIR="${{ env.STAGING_DIR }}/${BRANCH_NAME}"
+          CORE_JAR="${{ env.CORE_JAR_NAME }}"
+          SERVLET_WAR="${{ env.SERVLET_WAR_NAME }}"
+          LAUNCHER_JAR="${{ env.LAUNCHER_JAR_NAME }}"
 
           rm -rf "${{ env.STAGING_DIR }}"
           mkdir -p "${BRANCH_STAGING_DIR}/javadoc"
@@ -46,9 +49,9 @@ jobs:
 
           cp -r logviewer-core/build/docs/javadoc/. "${BRANCH_STAGING_DIR}/javadoc/"
 
-          cp "logviewer-core/build/libs/${{ env.CORE_JAR_NAME }}" "${BRANCH_STAGING_DIR}/downloads/"
-          cp "logviewer-servlet/build/libs/${{ env.SERVLET_WAR_NAME }}" "${BRANCH_STAGING_DIR}/downloads/"
-          cp "logviewer-testluncher/build/libs/${{ env.LAUNCHER_JAR_NAME }}" "${BRANCH_STAGING_DIR}/downloads/"
+          cp "logviewer-core/build/libs/${CORE_JAR}" "${BRANCH_STAGING_DIR}/downloads/"
+          cp "logviewer-servlet/build/libs/${SERVLET_WAR}" "${BRANCH_STAGING_DIR}/downloads/"
+          cp "logviewer-testluncher/build/libs/${LAUNCHER_JAR}" "${BRANCH_STAGING_DIR}/downloads/"
 
           touch "${BRANCH_STAGING_DIR}/.nojekyll"
 
@@ -56,6 +59,10 @@ jobs:
         run: |
           BRANCH_NAME="${{ github.ref_name }}"
           BRANCH_STAGING_DIR="${{ env.STAGING_DIR }}/${BRANCH_NAME}"
+          CORE_JAR="${{ env.CORE_JAR_NAME }}"
+          SERVLET_WAR="${{ env.SERVLET_WAR_NAME }}"
+          LAUNCHER_JAR="${{ env.LAUNCHER_JAR_NAME }}"
+
           REPO_NAME=$(echo "${{ github.repository }}" | cut -d'/' -f2)
           REPO_URL="${{ github.server_url }}/${{ github.repository }}"
           HOME_URL="https://${{ github.repository_owner }}.github.io/${REPO_NAME}/${BRANCH_NAME}/"
@@ -71,9 +78,9 @@ jobs:
           sed -i "s|{{HOME_URL}}|${HOME_URL//|/\\|}|g" "$TARGET_PATH"
           sed -i "s|{{JAVADOC_URL}}|${JAVADOC_URL//|/\\|}|g" "$TARGET_PATH"
           sed -i "s|{{DOWNLOADS_URL}}|${DOWNLOADS_URL//|/\\|}|g" "$TARGET_PATH"
-          sed -i "s|{{CORE_JAR_NAME}}|${{ env.CORE_JAR_NAME//|/\\|}}|g" "$TARGET_PATH"
-          sed -i "s|{{SERVLET_WAR_NAME}}|${{ env.SERVLET_WAR_NAME//|/\\|}}|g" "$TARGET_PATH"
-          sed -i "s|{{LAUNCHER_JAR_NAME}}|${{ env.LAUNCHER_JAR_NAME//|/\\|}}|g" "$TARGET_PATH"
+          sed -i "s|{{CORE_JAR_NAME}}|${CORE_JAR//|/\\|}|g" "$TARGET_PATH"
+          sed -i "s|{{SERVLET_WAR_NAME}}|${SERVLET_WAR//|/\\|}|g" "$TARGET_PATH"
+          sed -i "s|{{LAUNCHER_JAR_NAME}}|${LAUNCHER_JAR//|/\\|}|g" "$TARGET_PATH"
 
       - name: Deploy to GitHub Pages
         uses: JamesIves/github-pages-deploy-action@v4
