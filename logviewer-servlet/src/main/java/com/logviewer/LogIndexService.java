@@ -1,9 +1,15 @@
 package com.logviewer;
 
-import java.io.BufferedReader;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.nio.ByteBuffer;
+import java.nio.CharBuffer;
+import java.nio.channels.SeekableByteChannel;
+import java.nio.charset.CharsetDecoder;
+import java.nio.charset.CoderResult;
+import java.nio.charset.CodingErrorAction;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -21,6 +27,7 @@ import org.apache.lucene.analysis.Analyzer;
 import org.apache.lucene.analysis.ja.JapaneseAnalyzer;
 import org.apache.lucene.document.Document;
 import org.apache.lucene.document.Field;
+import org.apache.lucene.document.LongPoint;
 import org.apache.lucene.document.NumericDocValuesField;
 import org.apache.lucene.document.StoredField;
 import org.apache.lucene.document.TextField;
@@ -29,8 +36,6 @@ import org.apache.lucene.index.IndexWriter;
 import org.apache.lucene.index.IndexWriterConfig;
 import org.apache.lucene.queryparser.classic.ParseException;
 import org.apache.lucene.queryparser.classic.QueryParser;
-
-
 import org.apache.lucene.search.*;
 import org.apache.lucene.store.Directory;
 import org.apache.lucene.store.FSDirectory;
@@ -45,9 +50,15 @@ public final class LogIndexService {
     private static final String FIELD_LINE = "line";
     private static final String FIELD_BODY = "body";
     private static final String PROGRESS_FILE_NAME = "progress.properties";
-    private static final String KEY_INDEXED_LINES = "indexedLines";
+
+    // 前回処理した最終行の番号と開始バイトオフセット（次回はこの行からやり直す）
+    private static final String KEY_LAST_LINE_NUMBER = "lastLineNumber";
+    private static final String KEY_LAST_LINE_START_OFFSET = "lastLineStartOffset";
     private static final String KEY_SNAPSHOT_SIZE = "snapshotSize";
     private static final String KEY_SNAPSHOT_HASH = "snapshotHash";
+
+    private static final int MAX_LINE_BYTES = 1024 * 1024; // 1行あたりの読み込み上限: 1MB
+    private static final int READ_BUFFER_BYTES = 64 * 1024;
 
     private static final Path BASE_INDEX_DIR = Path.of("luceneworkdir", "lucene-index");
 
@@ -61,9 +72,6 @@ public final class LogIndexService {
     private LogIndexService() {
     }
 
-    /**
-     * 指定行数までのインデックス作成・追記処理を非同期で開始する。
-     */
     public static boolean kickIndexing(
             String targetId,
             Path targetFile,
@@ -100,9 +108,6 @@ public final class LogIndexService {
         }
     }
 
-    /**
-     * 実際のLuceneインデックス作成・進捗更新ロジック。
-     */
     private static void runIndexingTask(
             String targetId,
             Path targetFile,
@@ -121,17 +126,35 @@ public final class LogIndexService {
         FileSnapshot effectiveSnapshot = (snapshot != null) ? snapshot : FileSnapshot.capture(targetFile);
         ProgressState progress = loadProgress(progressFile);
 
-        // ファイル差し替えやサイズ縮小を検知したら破棄して先頭から作り直す
-        if (progress.indexedLines() > 0L && isStaleProgress(progress, effectiveSnapshot, targetFile)) {
+        if ((progress.lastLineNumber() > 0L || progress.lastLineStartOffset() > 0L)
+                && isStaleProgress(progress, effectiveSnapshot, targetFile)) {
             LOGGER.info("[INDEX] stale progress detected, resetting index: target=" + targetId);
             deleteDirectoryContents(targetDir);
             Files.createDirectories(targetDir);
-            progress = new ProgressState(0L, "", "");
+            progress = new ProgressState(0L, 0L, "", "");
         }
 
-        long startAfterLine = progress.indexedLines();
-        long currentLineNumber = 0L;
-        long addedLines = 0L;
+        long fileSize = Files.size(targetFile);
+        long startByteOffset;
+        long previousLineNumber;
+        boolean reindexLastLine;
+
+        if (progress.lastLineNumber() > 0L && progress.lastLineStartOffset() <= fileSize) {
+            // 前回の最終行を含めてやり直すため、その行の直前（line - 1）と開始オフセットから再開
+            reindexLastLine = true;
+            previousLineNumber = progress.lastLineNumber() - 1L;
+            startByteOffset = progress.lastLineStartOffset();
+        } else {
+            reindexLastLine = false;
+            previousLineNumber = 0L;
+            startByteOffset = 0L;
+        }
+
+        long currentLineNumber = previousLineNumber;
+        long processedLines = 0L;
+        long newLastLineNumber = progress.lastLineNumber();
+        long newLastLineStartOffset = progress.lastLineStartOffset();
+        boolean wroteAnyDoc = false;
 
         Analyzer analyzer = new JapaneseAnalyzer();
         IndexWriterConfig config = new IndexWriterConfig(analyzer);
@@ -139,36 +162,87 @@ public final class LogIndexService {
 
         try (Directory directory = FSDirectory.open(targetDir);
              IndexWriter writer = new IndexWriter(directory, config);
-             BufferedReader reader = Files.newBufferedReader(targetFile, StandardCharsets.UTF_8)) {
+             SeekableByteChannel channel = Files.newByteChannel(targetFile, StandardOpenOption.READ)) {
 
-            String line;
-            while ((line = reader.readLine()) != null) {
-                currentLineNumber++;
-                if (currentLineNumber <= startAfterLine) {
-                    continue;
-                }
-                if (addedLines >= maxLines) {
-                    break;
-                }
-
-                Document doc = new Document();
-                doc.add(new StoredField(FIELD_LINE, currentLineNumber));
-                doc.add(new NumericDocValuesField(FIELD_LINE, currentLineNumber));
-                doc.add(new TextField(FIELD_BODY, line, Field.Store.NO));
-                writer.addDocument(doc);
-                addedLines++;
+            if (reindexLastLine && progress.lastLineNumber() > 0L) {
+                writer.deleteDocuments(LongPoint.newRangeQuery(FIELD_LINE, progress.lastLineNumber(), Long.MAX_VALUE));
+                wroteAnyDoc = true;
             }
 
-            if (addedLines > 0L) {
+            channel.position(startByteOffset);
+            ByteBuffer ioBuf = ByteBuffer.allocate(READ_BUFFER_BYTES);
+            ByteArrayOutputStream lineBytes = new ByteArrayOutputStream(4096);
+            boolean skippingOversizedLine = false;
+            long currentLineStartOffset = startByteOffset;
+            long scanByteOffset = startByteOffset;
+
+            while (processedLines < maxLines) {
+                ioBuf.clear();
+                int bytesRead = channel.read(ioBuf);
+                if (bytesRead <= 0) {
+                    break;
+                }
+                ioBuf.flip();
+
+                while (ioBuf.hasRemaining() && processedLines < maxLines) {
+                    byte b = ioBuf.get();
+                    long bytePosBeforeRead = scanByteOffset;
+                    scanByteOffset++;
+
+                    if (b == (byte) '\n') {
+                        if (!skippingOversizedLine) {
+                            currentLineNumber++;
+                            addLineDocument(writer, currentLineNumber, lineBytes.toByteArray());
+                            processedLines++;
+                            newLastLineNumber = currentLineNumber;
+                            newLastLineStartOffset = currentLineStartOffset;
+                            wroteAnyDoc = true;
+                        }
+                        lineBytes.reset();
+                        skippingOversizedLine = false;
+                        currentLineStartOffset = scanByteOffset;
+                    } else if (!skippingOversizedLine) {
+                        if (lineBytes.size() == 0) {
+                            currentLineStartOffset = bytePosBeforeRead;
+                        }
+                        if (lineBytes.size() < MAX_LINE_BYTES) {
+                            lineBytes.write(b);
+                        } else {
+                            // 1MB上限到達: ここまでを1行として登録し、同一行の改行まで読み飛ばす
+                            currentLineNumber++;
+                            addLineDocument(writer, currentLineNumber, lineBytes.toByteArray());
+                            processedLines++;
+                            newLastLineNumber = currentLineNumber;
+                            newLastLineStartOffset = currentLineStartOffset;
+                            wroteAnyDoc = true;
+
+                            lineBytes.reset();
+                            skippingOversizedLine = true;
+                        }
+                    }
+                }
+            }
+
+            // 改行（\n）なしで終わっている最終行も対象に含める
+            if (processedLines < maxLines && !skippingOversizedLine && lineBytes.size() > 0) {
+                currentLineNumber++;
+                addLineDocument(writer, currentLineNumber, lineBytes.toByteArray());
+                processedLines++;
+                newLastLineNumber = currentLineNumber;
+                newLastLineStartOffset = currentLineStartOffset;
+                wroteAnyDoc = true;
+            }
+
+            if (wroteAnyDoc) {
                 writer.commit();
             }
         } finally {
             analyzer.close();
         }
 
-        long newIndexedLines = startAfterLine + addedLines;
         saveProgress(progressFile, new ProgressState(
-                newIndexedLines,
+                newLastLineNumber,
+                newLastLineStartOffset,
                 effectiveSnapshot.fileSizeWhenMemorized() != null
                         ? String.valueOf(effectiveSnapshot.fileSizeWhenMemorized())
                         : String.valueOf(Files.size(targetFile)),
@@ -177,14 +251,91 @@ public final class LogIndexService {
 
         if (LOGGER.isLoggable(Level.INFO)) {
             LOGGER.info("[INDEX] finished: target=" + targetId
-                    + ", addedLines=" + addedLines
-                    + ", indexedLines=" + newIndexedLines);
+                    + ", processedLines=" + processedLines
+                    + ", lastLineNumber=" + newLastLineNumber
+                    + ", lastLineStartOffset=" + newLastLineStartOffset);
         }
     }
 
-    /**
-     * 対象ターゲットのインデックスと進捗状態を破棄する。
-     */
+    private static void addLineDocument(IndexWriter writer, long lineNumber, byte[] rawLineBytes) throws IOException {
+        String lineText = decodeLineBytesTrimmingIncompleteUtf8(rawLineBytes);
+        Document doc = new Document();
+        doc.add(new LongPoint(FIELD_LINE, lineNumber));
+        doc.add(new StoredField(FIELD_LINE, lineNumber));
+        doc.add(new NumericDocValuesField(FIELD_LINE, lineNumber));
+        doc.add(new TextField(FIELD_BODY, lineText, Field.Store.NO));
+        writer.addDocument(doc);
+    }
+
+    private static String decodeLineBytesTrimmingIncompleteUtf8(byte[] rawBytes) {
+        if (rawBytes == null || rawBytes.length == 0) {
+            return "";
+        }
+        int len = rawBytes.length;
+        if (len > 0 && rawBytes[len - 1] == (byte) '\r') {
+            len--;
+        }
+        if (len <= 0) {
+            return "";
+        }
+
+        int validEnd = trimTrailingIncompleteUtf8(rawBytes, len);
+        if (validEnd <= 0) {
+            return "";
+        }
+
+        CharsetDecoder decoder = StandardCharsets.UTF_8.newDecoder()
+                .onMalformedInput(CodingErrorAction.REPLACE)
+                .onUnmappableCharacter(CodingErrorAction.REPLACE);
+
+        ByteBuffer in = ByteBuffer.wrap(rawBytes, 0, validEnd);
+        CharBuffer out = CharBuffer.allocate(validEnd);
+        while (true) {
+            CoderResult cr = decoder.decode(in, out, true);
+            if (cr.isOverflow()) {
+                CharBuffer grown = CharBuffer.allocate(out.capacity() * 2 + 16);
+                out.flip();
+                grown.put(out);
+                out = grown;
+                continue;
+            }
+            break;
+        }
+        decoder.flush(out);
+        out.flip();
+        return out.toString();
+    }
+
+    private static int trimTrailingIncompleteUtf8(byte[] buf, int len) {
+        int checkStart = Math.max(0, len - 4);
+        int i = len - 1;
+        while (i >= checkStart && (buf[i] & 0b1100_0000) == 0b1000_0000) {
+            i--;
+        }
+        if (i < 0) {
+            return len;
+        }
+        int b = buf[i] & 0xFF;
+        int expectedLen;
+        if ((b & 0b1000_0000) == 0) {
+            expectedLen = 1;
+        } else if ((b & 0b1110_0000) == 0b1100_0000) {
+            expectedLen = 2;
+        } else if ((b & 0b1111_0000) == 0b1110_0000) {
+            expectedLen = 3;
+        } else if ((b & 0b1111_1000) == 0b1111_0000) {
+            expectedLen = 4;
+        } else {
+            return len;
+        }
+
+        int actualLen = len - i;
+        if (actualLen < expectedLen) {
+            return i;
+        }
+        return len;
+    }
+
     public static void clearIndex(String targetId) throws IOException {
         Objects.requireNonNull(targetId, "targetId must not be null");
         Path targetDir = resolveTargetIndexDir(targetId);
@@ -194,18 +345,12 @@ public final class LogIndexService {
         }
     }
 
-    /**
-     * 現在の処理済み行数を取得する（未作成時は 0）。
-     */
     public static long getIndexedLines(String targetId) throws IOException {
         Objects.requireNonNull(targetId, "targetId must not be null");
         Path progressFile = resolveTargetIndexDir(targetId).resolve(PROGRESS_FILE_NAME);
-        return loadProgress(progressFile).indexedLines();
+        return loadProgress(progressFile).lastLineNumber();
     }
 
-    /**
-     * 同一ターゲットが現在インデックス作成中かどうかを確認する。
-     */
     public static boolean isRunning(String targetId) {
         return targetId != null && RUNNING_TARGETS.containsKey(targetId);
     }
@@ -220,6 +365,9 @@ public final class LogIndexService {
             return true;
         }
         long currentSize = Files.size(targetFile);
+        if (currentSize < progress.lastLineStartOffset()) {
+            return true;
+        }
         if (progress.snapshotSize() != null && !progress.snapshotSize().isBlank()) {
             try {
                 long prevSize = Long.parseLong(progress.snapshotSize());
@@ -239,26 +387,31 @@ public final class LogIndexService {
 
     private static ProgressState loadProgress(Path progressFile) throws IOException {
         if (!Files.isRegularFile(progressFile)) {
-            return new ProgressState(0L, "", "");
+            return new ProgressState(0L, 0L, "", "");
         }
         Properties props = new Properties();
         try (InputStream in = Files.newInputStream(progressFile)) {
             props.load(in);
         }
-        long indexedLines = 0L;
-        String rawLines = props.getProperty(KEY_INDEXED_LINES, "0").trim();
+        long lastLineNumber = 0L;
         try {
-            indexedLines = Math.max(0L, Long.parseLong(rawLines));
+            lastLineNumber = Math.max(0L, Long.parseLong(props.getProperty(KEY_LAST_LINE_NUMBER, "0").trim()));
+        } catch (NumberFormatException ignored) {
+        }
+        long lastLineStartOffset = 0L;
+        try {
+            lastLineStartOffset = Math.max(0L, Long.parseLong(props.getProperty(KEY_LAST_LINE_START_OFFSET, "0").trim()));
         } catch (NumberFormatException ignored) {
         }
         String snapSize = props.getProperty(KEY_SNAPSHOT_SIZE, "");
         String snapHash = props.getProperty(KEY_SNAPSHOT_HASH, "");
-        return new ProgressState(indexedLines, snapSize, snapHash);
+        return new ProgressState(lastLineNumber, lastLineStartOffset, snapSize, snapHash);
     }
 
     private static void saveProgress(Path progressFile, ProgressState state) throws IOException {
         Properties props = new Properties();
-        props.setProperty(KEY_INDEXED_LINES, Long.toString(state.indexedLines()));
+        props.setProperty(KEY_LAST_LINE_NUMBER, Long.toString(state.lastLineNumber()));
+        props.setProperty(KEY_LAST_LINE_START_OFFSET, Long.toString(state.lastLineStartOffset()));
         props.setProperty(KEY_SNAPSHOT_SIZE, state.snapshotSize() != null ? state.snapshotSize() : "");
         props.setProperty(KEY_SNAPSHOT_HASH, state.snapshotHash() != null ? state.snapshotHash() : "");
 
@@ -291,16 +444,7 @@ public final class LogIndexService {
         }
     }
 
-    /**
-     * Luceneインデックスを検索し、指定開始行以降に一致した行番号（1始まり・昇順）を返す。
-     *
-     * @param targetId   対象ログID
-     * @param queryText  検索キーワード・クエリ文字列
-     * @param fromLine   この行番号以上の結果のみ返す（1以上）
-     * @param maxMatches 最大取得件数（1以上）
-     * @return ヒットした行番号のリスト
-     */
-    public static java.util.List<Long> searchLineNumbers(
+    public static List<Long> searchLineNumbers(
             String targetId,
             String queryText,
             long fromLine,
@@ -308,19 +452,19 @@ public final class LogIndexService {
     ) throws IOException {
         Objects.requireNonNull(targetId, "targetId must not be null");
         if (queryText == null || queryText.isBlank()) {
-            return java.util.List.of();
+            return List.of();
         }
         long safeFromLine = Math.max(1L, fromLine);
         int safeMaxMatches = Math.max(1, maxMatches);
 
         Path targetDir = resolveTargetIndexDir(targetId);
         if (!Files.isDirectory(targetDir)) {
-            return java.util.List.of();
+            return List.of();
         }
 
         try (Directory directory = FSDirectory.open(targetDir)) {
             if (!DirectoryReader.indexExists(directory)) {
-                return java.util.List.of();
+                return List.of();
             }
 
             try (DirectoryReader reader = DirectoryReader.open(directory);
@@ -332,9 +476,9 @@ public final class LogIndexService {
                 int fetchLimit = Math.min(10_000, Math.max(safeMaxMatches * 2, safeMaxMatches));
                 TopDocs topDocs = searcher.search(query, fetchLimit, lineSort);
 
-                java.util.List<Long> results = new java.util.ArrayList<>(safeMaxMatches);
+                List<Long> results = new ArrayList<>(safeMaxMatches);
                 for (ScoreDoc scoreDoc : topDocs.scoreDocs) {
-                    Document doc = searcher.storedFields().document(scoreDoc.doc, java.util.Set.of(FIELD_LINE));
+                    Document doc = searcher.storedFields().document(scoreDoc.doc, Set.of(FIELD_LINE));
                     Number lineVal = doc.getField(FIELD_LINE).numericValue();
                     if (lineVal == null) {
                         continue;
@@ -357,7 +501,7 @@ public final class LogIndexService {
         QueryParser parser = new QueryParser(FIELD_BODY, analyzer);
         try {
             return parser.parse(queryText);
-        } catch (org.apache.lucene.queryparser.classic.ParseException e) {
+        } catch (ParseException e) {
             try {
                 return parser.parse(QueryParser.escape(queryText));
             } catch (ParseException ex) {
@@ -369,9 +513,6 @@ public final class LogIndexService {
     private static final int MAX_SEARCH_PREVIEW_CHARS = 300;
     private static final int MAX_SEARCH_LINE_SCAN_BYTES = 1024 * 1024;
 
-    /**
-     * Luceneインデックスを検索し、該当行のプレビュー（LineMatchResult）一覧を返す。
-     */
     public static List<LogSliceReader.LineMatchResult> searchIndex(
             String targetId,
             Path targetFile,
@@ -388,14 +529,18 @@ public final class LogIndexService {
             return List.of();
         }
 
-        // 重複排除して昇順ソート
-        java.util.TreeSet<Long> sortedUniqueLines = new java.util.TreeSet<>(hitLines);
+        TreeSet<Long> sortedUniqueLines = new TreeSet<>(hitLines);
         long maxTargetLine = sortedUniqueLines.last();
 
         Map<Long, LogSliceReader.LineMatchResult> foundByLine = new LinkedHashMap<>();
         long currentLineNumber = 0L;
 
-        try (BufferedReader reader = Files.newBufferedReader(targetFile, StandardCharsets.UTF_8)) {
+        try (java.io.BufferedReader reader = new java.io.BufferedReader(
+                new java.io.InputStreamReader(
+                        Files.newInputStream(targetFile),
+                        StandardCharsets.UTF_8.newDecoder()
+                                .onMalformedInput(CodingErrorAction.REPLACE)
+                                .onUnmappableCharacter(CodingErrorAction.REPLACE)))) {
             String line;
             while ((line = reader.readLine()) != null) {
                 currentLineNumber++;
@@ -422,7 +567,6 @@ public final class LogIndexService {
             }
         }
 
-        // 元の hitLines の順序を保って返却
         List<LogSliceReader.LineMatchResult> ordered = new ArrayList<>(hitLines.size());
         for (Long lineNo : hitLines) {
             LogSliceReader.LineMatchResult item = foundByLine.get(lineNo);
@@ -433,11 +577,13 @@ public final class LogIndexService {
         return ordered;
     }
 
-    private record ProgressState(long indexedLines, String snapshotSize, String snapshotHash) {}
+    private record ProgressState(
+            long lastLineNumber,
+            long lastLineStartOffset,
+            String snapshotSize,
+            String snapshotHash
+    ) {}
 
-    /**
-     * 非同期インデックス開始リクエストに対してクライアントへ返す単純な結果。
-     */
     public record IndexStartResponse(
             boolean replaced,
             String target,
@@ -456,6 +602,11 @@ public final class LogIndexService {
         private NamedDaemonThreadFactory(String prefix) {
             this.prefix = prefix;
         }
+
+
+
+
+        
 
         @Override
         public Thread newThread(Runnable r) {
