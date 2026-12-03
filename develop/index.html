@@ -1,0 +1,289 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>logviewer (develop) Portal</title>
+  <style>
+    :root {
+      --bg: #c9ffbe;
+      --surface: #ffffff;
+      --border: #d0d7de;
+      --text: #1f2328;
+      --muted: #57606a;
+      --accent: #0969da;
+      --accent-soft: #67fca6;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      padding: 32px 16px;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Kaku Gothic ProN", "Noto Sans JP", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.6;
+    }
+
+    .container {
+      max-width: 840px;
+      margin: 0 auto;
+    }
+
+    .hero {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 24px 28px;
+      margin-bottom: 20px;
+    }
+
+    .hero-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 16px;
+      margin-bottom: 10px;
+    }
+
+    .hero h1 {
+      margin: 0;
+      font-size: 1.6rem;
+      letter-spacing: -0.01em;
+    }
+
+    .hero p {
+      margin: 0 0 14px;
+      color: var(--muted);
+      font-size: 0.95rem;
+    }
+
+    .repo-meta {
+      font-size: 0.85rem;
+      color: var(--muted);
+    }
+
+    .repo-meta a {
+      color: var(--accent);
+      text-decoration: none;
+      font-weight: 600;
+    }
+
+    .repo-meta a:hover {
+      text-decoration: underline;
+    }
+
+    .branch-banner {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 18px 24px;
+      margin-bottom: 20px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 16px;
+    }
+
+    .branch-label {
+      display: inline-block;
+      padding: 2px 10px;
+      border-radius: 999px;
+      font-size: 0.82rem;
+      font-weight: 700;
+      background: var(--accent-soft);
+      color: var(--text);
+      border: 1px solid var(--border);
+      margin-bottom: 6px;
+    }
+
+    .branch-title {
+      font-size: 1.05rem;
+      font-weight: 700;
+      margin-bottom: 2px;
+    }
+
+    .branch-desc {
+      font-size: 0.85rem;
+      color: var(--muted);
+    }
+
+    .branch-desc a {
+      color: var(--accent);
+      text-decoration: none;
+      font-weight: 600;
+    }
+
+    .branch-desc a:hover {
+      text-decoration: underline;
+    }
+
+    .section {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 20px 24px;
+      margin-bottom: 20px;
+    }
+
+    .section h2 {
+      margin: 0 0 14px;
+      font-size: 1.1rem;
+      padding-bottom: 8px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .card-list {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: grid;
+      gap: 12px;
+    }
+
+    .card-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 16px;
+      padding: 14px 16px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: #fcfcfd;
+    }
+
+    .item-title {
+      font-weight: 600;
+      font-size: 0.98rem;
+      margin-bottom: 2px;
+    }
+
+    .item-desc {
+      font-size: 0.85rem;
+      color: var(--muted);
+    }
+
+    .btn {
+      display: inline-block;
+      padding: 7px 14px;
+      border-radius: 6px;
+      text-decoration: none;
+      font-size: 0.85rem;
+      font-weight: 600;
+      color: var(--accent);
+      background: var(--accent-soft);
+      white-space: nowrap;
+    }
+
+    .btn:hover {
+      filter: brightness(0.96);
+    }
+
+    .footer {
+      text-align: center;
+      color: var(--muted);
+      font-size: 0.85rem;
+      margin-top: 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .footer a {
+      color: var(--accent);
+      text-decoration: none;
+    }
+
+    .footer a:hover {
+      text-decoration: underline;
+    }
+
+    @media (max-width: 600px) {
+      .hero-top,
+      .branch-banner,
+      .card-item {
+        flex-direction: column;
+        align-items: flex-start;
+      }
+    }
+  </style>
+</head>
+<body>
+<div class="container">
+  <header class="hero">
+    <div class="hero-top">
+      <h1>logviewer</h1>
+      <a class="btn" href="https://github.com/Tatoo2018/logviewer" target="_blank" rel="noopener noreferrer">GitHubプロジェクト</a>
+    </div>
+    <p>
+      巨大ログファイルの効率的な参照・検索を行うログビューアプロジェクトの公開ポータルです。
+      API仕様書（Javadoc）とビルド済みの成果物（JAR / WAR）をまとめています。
+    </p>
+    <div class="repo-meta">
+      GitHubプロジェクト: <a href="https://github.com/Tatoo2018/logviewer" target="_blank" rel="noopener noreferrer">https://github.com/Tatoo2018/logviewer</a>
+    </div>
+  </header>
+
+  <section class="branch-banner" aria-label="対象ブランチ情報">
+    <div>
+      <div class="branch-label">生成元ブランチ: develop</div>
+      <div class="branch-title">develop ブランチから生成されたページ</div>
+      <div class="branch-desc">
+        このページのJavadoc・成果物は <strong>develop</strong> ブランチのビルド結果です。
+        ブランチのソース: <a href="https://github.com/Tatoo2018/logviewer/tree/develop" target="_blank" rel="noopener noreferrer">https://github.com/Tatoo2018/logviewer/tree/develop</a>
+      </div>
+    </div>
+    <a class="btn" href="https://github.com/Tatoo2018/logviewer/tree/develop" target="_blank" rel="noopener noreferrer">develop ブランチを見る</a>
+  </section>
+
+  <section class="section">
+    <h2>ドキュメント</h2>
+    <ul class="card-list">
+      <li class="card-item">
+        <div>
+          <div class="item-title">Javadoc (logviewer-core)</div>
+          <div class="item-desc">コアモジュールのクラス・メソッド仕様書をブラウザで閲覧できます。</div>
+        </div>
+        <a class="btn" href="https://Tatoo2018.github.io/logviewer/develop/javadoc/">開く</a>
+      </li>
+    </ul>
+  </section>
+
+  <section class="section">
+    <h2>ビルド成果物</h2>
+    <ul class="card-list">
+      <li class="card-item">
+        <div>
+          <div class="item-title">logviewer-core-0.0.1-SNAPSHOT.jar</div>
+          <div class="item-desc">ログ読み込み・キャッシュ・スライス処理などのコアライブラリJARです。</div>
+        </div>
+        <a class="btn" href="./downloads/logviewer-core-0.0.1-SNAPSHOT.jar" download>ダウンロード</a>
+      </li>
+      <li class="card-item">
+        <div>
+          <div class="item-title">logviewer-servlet-0.0.1-SNAPSHOT.war</div>
+          <div class="item-desc">サーブレット／Web環境向けデプロイ用のWARアーカイブです。</div>
+        </div>
+        <a class="btn" href="./downloads/logviewer-servlet-0.0.1-SNAPSHOT.war" download>ダウンロード</a>
+      </li>
+      <li class="card-item">
+        <div>
+          <div class="item-title">logviewer-testluncher-0.0.1-SNAPSHOT-all.jar</div>
+          <div class="item-desc">動作確認・起動検証用のSwingランチャーJARです。</div>
+        </div>
+        <a class="btn" href="./downloads/logviewer-testluncher-0.0.1-SNAPSHOT-all.jar" download>ダウンロード</a>
+      </li>
+    </ul>
+  </section>
+
+  <footer class="footer">
+    <div>生成元ブランチ (develop): <a href="https://github.com/Tatoo2018/logviewer/tree/develop" target="_blank" rel="noopener noreferrer">https://github.com/Tatoo2018/logviewer/tree/develop</a></div>
+    <div>GitHubプロジェクト: <a href="https://github.com/Tatoo2018/logviewer" target="_blank" rel="noopener noreferrer">https://github.com/Tatoo2018/logviewer</a></div>
+    <div>ポータルTOP: <a href="../">TOP</a></div>
+  </footer>
+</div>
+</body>
+</html>
