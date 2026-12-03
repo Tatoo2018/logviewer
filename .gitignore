@@ -41,3 +41,11 @@ bin/
 
 ### Mac OS ###
 .DS_Store
+
+
+### testluncherからtomcatを起動すると生成されるdocbaseのフォルダ ###
+/tomcatworkdirbytestluncher
+
+
+### testluncherからluceneを起動すると生成されるインデックス生成用のフォルダ ###
+/luceneworkdir

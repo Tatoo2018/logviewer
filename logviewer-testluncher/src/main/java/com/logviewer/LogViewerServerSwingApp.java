@@ -51,6 +51,7 @@ public class LogViewerServerSwingApp extends JFrame {
     private static final int NORMAL_INITIAL_LINES = 400;
     private static final int APPEND_TEST_TOTAL_BYTES = 1024 * 1024; // 1MB分をゆっくり追記
     private static final long SLOW_APPEND_PERIOD_MS = 120L; // 1バイト追記間隔(ms)
+    private static final Path TOMCAT_WORK_BASE_DIR = Path.of("tomcatworkdirbytestluncher");
 
     private final JTextField portField = new JTextField("8080", 8);
     private final JTextField targetIdField = new JTextField("", 12);
@@ -87,6 +88,7 @@ public class LogViewerServerSwingApp extends JFrame {
 
     private Tomcat tomcat;
     private Path currentDocBase;
+    private Path currentTomcatBaseDir;
     private int runningPort = -1;
     private Path sample4Path;
     private byte[] appendSourceBytes;
@@ -536,8 +538,11 @@ public class LogViewerServerSwingApp extends JFrame {
             @Override
             protected Integer doInBackground() throws Exception {
                 Path docBase = prepareTempWebApp();
+                Path tomcatBaseDir = TOMCAT_WORK_BASE_DIR.resolve("tomcat." + port).toAbsolutePath().normalize();
+                Files.createDirectories(tomcatBaseDir);
                 try {
                     Tomcat server = new Tomcat();
+                    server.setBaseDir(tomcatBaseDir.toString());
                     server.setPort(port);
                     server.getConnector();
 
@@ -552,8 +557,10 @@ public class LogViewerServerSwingApp extends JFrame {
                     server.start();
                     tomcat = server;
                     currentDocBase = docBase;
+                    currentTomcatBaseDir = tomcatBaseDir;
                     return server.getConnector().getLocalPort();
                 } catch (Exception ex) {
+                    deleteDirectoryQuietly(tomcatBaseDir);
                     deleteDirectoryQuietly(docBase);
                     throw ex;
                 }
@@ -566,10 +573,11 @@ public class LogViewerServerSwingApp extends JFrame {
                     statusLabel.setText("稼働中 (port=" + runningPort + ")");
                     stopBtn.setEnabled(true);
                     openBrowserBtn.setEnabled(true);
-                    appendLog("Tomcat 起動完了: http://localhost:" + runningPort + "/ (targets=" + targets.keySet() + ")");
+                    appendLog("Tomcat 起動完了: http://localhost:" + runningPort + "/ (baseDir=" + currentTomcatBaseDir + ", targets=" + targets.keySet() + ")");
                 } catch (Exception ex) {
                     tomcat = null;
                     currentDocBase = null;
+                    currentTomcatBaseDir = null;
                     runningPort = -1;
                     LogViewerServlet.clearConfiguredTargets();
                     statusLabel.setText("起動失敗");
@@ -631,8 +639,10 @@ public class LogViewerServerSwingApp extends JFrame {
     private void stopTomcatQuietly() {
         Tomcat current = tomcat;
         Path docBase = currentDocBase;
+        Path tomcatBaseDir = currentTomcatBaseDir;
         tomcat = null;
         currentDocBase = null;
+        currentTomcatBaseDir = null;
         LogViewerServlet.clearConfiguredTargets();
         if (current != null) {
             try {
@@ -642,6 +652,7 @@ public class LogViewerServerSwingApp extends JFrame {
                 appendLog("停止処理中の警告: " + ex.getMessage());
             }
         }
+        deleteDirectoryQuietly(tomcatBaseDir);
         deleteDirectoryQuietly(docBase);
     }
 

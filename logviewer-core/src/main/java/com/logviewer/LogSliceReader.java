@@ -11,6 +11,10 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.function.BooleanSupplier;
+import java.util.regex.Pattern;
 
 /**
  * 巨大ログファイルから指定サイズ（最大 {@value #MAX_CHUNK_BYTES} バイト）のチャンクを切り出し、
@@ -33,6 +37,24 @@ public final class LogSliceReader {
     private static final int SCAN_BUFFER_BYTES = 1024 * 1024;
 
     private LogSliceReader() {}
+
+    /** 1行あたりの正規表現検索対象バイト数上限（1MB）。 */
+    private static final int MAX_LINE_SEARCH_BYTES = 1024 * 1024;
+    /** プレビュー文字列の最大文字数。 */
+    private static final int PREVIEW_MAX_CHARS = 20;
+
+    /**
+     * 行単位の正規表現検索マッチ結果を表すレコードです。
+     *
+     * @param lineNumber マッチした行番号（1始まり）
+     * @param truncatedForSearch 1行が上限（1MB）を超えて先頭1MBに切り詰めて検索した場合は {@code true}
+     * @param preview 行頭から最大 {@value #PREVIEW_MAX_CHARS} 文字のプレビュー（切り詰め時は末尾に {@code "..."} を付与）
+     */
+    public record LineMatchResult(
+            long lineNumber,
+            boolean truncatedForSearch,
+            String preview
+    ) {}
 
     /**
      * 初期読み込み時の基準位置を表す列挙型です。
@@ -671,6 +693,198 @@ public final class LogSliceReader {
             break;
         }
         return -1;
+    }
+
+
+
+    /**
+     * 指定された開始行番号（1始まり）以降から、正規表現に一致する行を検索します。
+     * {@link LineCashManager} から起点オフセットを取得し、呼び出し側で行頭揃えと開始行番号を確定します。
+     *
+     * @param targetFile 検索対象ファイルのパス
+     * @param cacheKey 行番号インデックスキャッシュのキー
+     * @param snapshot ファイル同一性検証用のスナップショット
+     * @param pattern コンパイル済みの正規表現パターン
+     * @param fromLineNumber 検索を開始する行番号（1以上）
+     * @return マッチ結果のリスト
+     * @throws InvalidLineLookupException {@code fromLineNumber < 1} または行番号解決に失敗した場合
+     * @throws IOException チャネル読み込みに失敗した場合
+     */
+    public static List<LineMatchResult> searchLinesFrom(
+            Path targetFile,
+            String cacheKey,
+            FileSnapshot snapshot,
+            Pattern pattern,
+            long fromLineNumber
+    ) throws IOException {
+        return searchLinesFrom(
+                targetFile, cacheKey, snapshot, pattern, fromLineNumber, Long.MAX_VALUE, () -> false);
+    }
+
+    /**
+     * 開始行番号・上限件数・中断判定を指定して、行単位の正規表現検索を行います。
+     * 1行あたり最大 {@value #MAX_LINE_SEARCH_BYTES} バイトまでを対象とし、
+     * マッチした行の行番号・1MB切り詰め有無・先頭プレビューを返します。
+     *
+     * @param targetFile 検索対象ファイルのパス
+     * @param cacheKey 行番号インデックスキャッシュのキー
+     * @param snapshot ファイル同一性検証用のスナップショット
+     * @param pattern コンパイル済みの正規表現パターン
+     * @param fromLineNumber 検索を開始する行番号（1以上）
+     * @param maxMatches 取得する最大マッチ件数（0 以下の場合は空リストを返します）
+     * @param cancelled 検索中断を判定するサプライヤ（{@code true} を返すと途中終了します）
+     * @return マッチ結果のリスト
+     * @throws InvalidLineLookupException {@code fromLineNumber < 1} または行番号解決に失敗した場合
+     * @throws IOException チャネル読み込みに失敗した場合
+     */
+    public static List<LineMatchResult> searchLinesFrom(
+            Path targetFile,
+            String cacheKey,
+            FileSnapshot snapshot,
+            Pattern pattern,
+            long fromLineNumber,
+            long maxMatches,
+            BooleanSupplier cancelled
+    ) throws IOException {
+        if (fromLineNumber < 1L) {
+            throw new InvalidLineLookupException("fromLineNumber must be >= 1: " + fromLineNumber);
+        }
+
+        List<LineMatchResult> results = new ArrayList<>();
+        if (pattern == null || maxMatches <= 0L) {
+            return results;
+        }
+
+        long fileSize = Files.size(targetFile);
+        if (fileSize == 0L) {
+            return results;
+        }
+
+        BooleanSupplier cancelCheck = (cancelled != null) ? cancelled : () -> false;
+
+        try (SeekableByteChannel channel = Files.newByteChannel(targetFile, StandardOpenOption.READ)) {
+            long cursorOffset;
+            long currentLineNumber;
+
+            if (fromLineNumber == 1L) {
+                cursorOffset = 0L;
+                currentLineNumber = 1L;
+            } else {
+                long candidateOffset = LineCashManager.getOffsetFromLineNo(
+                        cacheKey, snapshot, channel, fileSize, fromLineNumber);
+                if (candidateOffset < 0L || candidateOffset >= fileSize) {
+                    return results;
+                }
+                cursorOffset = (candidateOffset == 0L)
+                        ? 0L
+                        : alignStartToLineBoundary(channel, candidateOffset);
+                currentLineNumber = resolveStartLineNumberFromOffset(
+                        cacheKey, snapshot, channel, cursorOffset);
+            }
+
+            while (cursorOffset < fileSize && results.size() < maxMatches) {
+                if (cancelCheck.getAsBoolean()) {
+                    break;
+                }
+
+                long lineEndOffset = findLineEndOffset(channel, cursorOffset, fileSize);
+                long rawLineBytes = Math.max(0L, lineEndOffset - cursorOffset);
+                boolean truncated = rawLineBytes > MAX_LINE_SEARCH_BYTES;
+                int readBytesCount = (int) Math.min(rawLineBytes, MAX_LINE_SEARCH_BYTES);
+
+                byte[] lineBytes = (readBytesCount > 0)
+                        ? readExactRange(channel, cursorOffset, readBytesCount)
+                        : new byte[0];
+
+                String lineText = decodeLineBytes(lineBytes);
+                if (pattern.matcher(lineText).find()) {
+                    String preview = buildPreview(lineText, truncated);
+                    results.add(new LineMatchResult(currentLineNumber, truncated, preview));
+                }
+
+                currentLineNumber++;
+                cursorOffset = (lineEndOffset < fileSize) ? (lineEndOffset + 1L) : fileSize;
+            }
+        }
+
+        return results;
+    }
+
+    /**
+     * {@code lineStartOffset} から順方向にスキャンし、改行（{@code \n}）のバイトオフセットを返します。
+     * 改行が見つからない場合は {@code fileSize} を返します。
+     */
+    private static long findLineEndOffset(
+            SeekableByteChannel channel,
+            long lineStartOffset,
+            long fileSize
+    ) throws IOException {
+        long pos = lineStartOffset;
+        byte[] buf = new byte[SCAN_BUFFER_BYTES];
+
+        while (pos < fileSize) {
+            channel.position(pos);
+            ByteBuffer bb = ByteBuffer.wrap(buf);
+            while (bb.hasRemaining()) {
+                int n = channel.read(bb);
+                if (n <= 0) {
+                    break;
+                }
+            }
+            int totalRead = bb.position();
+            if (totalRead <= 0) {
+                break;
+            }
+
+            for (int i = 0; i < totalRead; i++) {
+                if (buf[i] == (byte) '\n') {
+                    return pos + i;
+                }
+            }
+            pos += totalRead;
+        }
+
+        return fileSize;
+    }
+
+    /**
+     * 1行分のバイト列（末尾 {@code \r} 除去済み）を既存の {@link #decodeCompleteUtf8} で文字列化します。
+     */
+    private static String decodeLineBytes(byte[] bytes) {
+        int end = bytes.length;
+        if (end > 0 && bytes[end - 1] == (byte) '\r') {
+            end--;
+        }
+        if (end <= 0) {
+            return "";
+        }
+
+        byte[] target = (end == bytes.length) ? bytes : java.util.Arrays.copyOf(bytes, end);
+        DecodedChunk decoded = decodeCompleteUtf8(
+                target,
+                true,
+                false,
+                false,
+                DecodeBoundaryMode.NONE
+        );
+        return decoded.text();
+    }
+
+    /**
+     * 検索対象文字列の先頭から最大 {@value #PREVIEW_MAX_CHARS} 文字を切り出し、
+     * 文字切り詰めまたはバイト切り詰めが発生した場合は末尾に {@code "..."} を付与します。
+     */
+    private static String buildPreview(String lineText, boolean truncatedForSearch) {
+        if (lineText == null || lineText.isEmpty()) {
+            return truncatedForSearch ? "..." : "";
+        }
+        if (lineText.length() > PREVIEW_MAX_CHARS) {
+            return lineText.substring(0, PREVIEW_MAX_CHARS) + "...";
+        }
+        if (truncatedForSearch) {
+            return lineText + "...";
+        }
+        return lineText;
     }
 
     /**

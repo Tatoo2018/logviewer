@@ -1,0 +1,5 @@
+### lucene 作業ディレクトリ ###
+/luceneworkdir
+
+### Tomcat起動時に作成されるdocbase ###
+/tomcatworkdir

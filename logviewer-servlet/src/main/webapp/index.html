@@ -4,6 +4,9 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Log Viewer</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=BIZ+UDPGothic:wght@400;700&display=swap" rel="stylesheet">
     <style>
         body {
             font-family: system-ui, -apple-system, sans-serif;
@@ -94,6 +97,10 @@
         input[type="number"] {
             width: 68px;
         }
+        input#indexMaxLinesInput {
+            width: 100px;
+            font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+        }
         input#maxTokenLineLengthInput {
             width: 92px;
         }
@@ -149,7 +156,8 @@
             color: #ffffff;
             border-color: #7ee787;
         }
-        button.gear-open {
+        button.gear-open,
+        button.search-open {
             background: #243b55;
             color: #d8ebff;
             border-color: #6ea8fe;
@@ -176,7 +184,6 @@
             min-height: 1.4em;
             font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
             font-variant-numeric: tabular-nums;
-            text-align: right;
         }
         .meta {
             background: #242424;
@@ -254,14 +261,15 @@
             flex-shrink: 0;
         }
         #editorContainer {
-            height: 64vh;
+            height: 54vh;
             border: 1px solid #555555;
             border-radius: 4px;
             overflow: hidden;
         }
         .error {
-            color: #ff8080;
+            color: #ffffff;
             font-weight: bold;
+            background: red;
         }
         .ctrl-panel {
             background-color: #434343;
@@ -269,7 +277,8 @@
             margin: 0 0 10px 0;
             border-radius: 4px;
         }
-        .settings-drawer {
+        .settings-drawer,
+        .search-drawer {
             display: none;
             background-color: #2b2b2b;
             border: 1px solid #555555;
@@ -277,8 +286,73 @@
             padding: 12px;
             margin: 0 0 10px 0;
         }
-        .settings-drawer.is-open {
+        .settings-drawer.is-open,
+        .search-drawer.is-open {
             display: block;
+        }
+        input#searchPatternInput {
+            width: 240px;
+            font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+        }
+        input#searchFromLineInput,
+        input#searchMaxMatchesInput {
+            width: 92px;
+            font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+        }
+        .search-summary {
+            font-size: 12px;
+            color: #cfcfcf;
+            font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+            margin-top: 6px;
+        }
+        .search-results {
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+            max-height: 210px;
+            overflow-y: auto;
+            margin-top: 8px;
+        }
+        .search-result-item {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            width: 100%;
+            text-align: left;
+            background: #1c1c1c;
+            color: #f2f2f2;
+            border: 1px solid #3f3f3f;
+            border-radius: 4px;
+            padding: 5px 10px;
+            font-size: 12px;
+            font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+            font-variant-numeric: tabular-nums;
+        }
+        .search-result-item:hover:not(:disabled) {
+            background: #2e3742;
+            border-color: #6ea8fe;
+            color: #ffffff;
+        }
+        .search-result-line {
+            color: #7ee787;
+            font-weight: bold;
+            min-width: 84px;
+            flex-shrink: 0;
+        }
+        .search-result-badge {
+            background: #5c3d12;
+            color: #ffd166;
+            border: 1px solid #b57c24;
+            border-radius: 3px;
+            padding: 1px 5px;
+            font-size: 11px;
+            flex-shrink: 0;
+        }
+        .search-result-preview {
+            color: #e6e6e6;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
         }
         .tag-rules-panel {
             display: none;
@@ -342,6 +416,17 @@
         <button id="gearSettingsBtn" type="button" aria-expanded="false" aria-controls="settingsDrawer" title="読み込み・保持・エディタ・タグ色分け設定">
             ⚙ 設定
         </button>
+        <button id="toggleSearchBtn" type="button" aria-expanded="false" aria-controls="searchDrawer" title="行単位の正規表現検索・Luceneインデックス検索">
+            🔍 検索
+        </button>
+        <label title="1回のキックでインデックス化する最大行数">
+            対象行数:
+            <input id="indexMaxLinesInput" type="number" min="1" max="1000000" step="1000" value="100000" />
+        </label>
+        <button id="startIndexBtn" type="button" title="指定行数までのインデックス作成を非同期で開始">
+            <span id="startIndexSpinner" aria-hidden="true"></span>
+            <span>インデックス作成開始</span>
+        </button>
     </div>
 </div>
 
@@ -399,6 +484,36 @@
             ※ 言語 (Language) が「log」のときに適用されます。入力した文字列を正規表現として解釈します（無効な正規表現の場合は通常の文字列として扱います）。設定はブラウザのローカルストレージに保存されます。
         </div>
     </div>
+</div>
+
+<div id="searchDrawer" class="search-drawer">
+    <div class="toolbar-row">
+        <label>
+            検索方法:
+            <select id="searchModeSelect">
+                <option value="search">正規表現 (行走査)</option>
+                <option value="indexSearch">Luceneインデックス</option>
+            </select>
+        </label>
+        <label>
+            検索語句 / 正規表現:
+            <input id="searchPatternInput" type="text" placeholder="例: ERROR\[\d+\] または キーワード" />
+        </label>
+        <label>
+            開始行:
+            <input id="searchFromLineInput" type="number" min="1" step="1" value="1" />
+        </label>
+        <label>
+            最大件数:
+            <input id="searchMaxMatchesInput" type="number" min="1" max="2000" step="1" value="200" />
+        </label>
+        <button id="runSearchBtn" type="button">
+            <span id="searchSpinner" aria-hidden="true"></span>
+            <span>検索実行</span>
+        </button>
+    </div>
+    <div id="searchSummary" class="search-summary">未検索</div>
+    <div id="searchResultsList" class="search-results"></div>
 </div>
 
 <div id="statusNote" class="status-note"></div>
@@ -491,6 +606,8 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/monaco-editor/0.52.2/min/vs/loader.min.js"></script>
 <script>
     const ENDPOINT = "/api/log";
+    const DEFAULT_INDEX_MAX_LINES = 100000;
+    const MAX_INDEX_MAX_LINES = 1000000;
     const ONE_MB = 1024 * 1024;
     const MAX_REQUEST_CHUNK_BYTES = 2 * ONE_MB; // 1リクエストあたりの最大チャンクサイズ: 2MB
     const MAX_SPLIT_STEPS = 2000; // 異常時の無限ループ安全弁
@@ -540,6 +657,19 @@
     const reloadTargetsSpinnerEl = document.getElementById("reloadTargetsSpinner");
     const gearSettingsBtn = document.getElementById("gearSettingsBtn");
     const settingsDrawer = document.getElementById("settingsDrawer");
+    const toggleSearchBtn = document.getElementById("toggleSearchBtn");
+    const searchDrawer = document.getElementById("searchDrawer");
+    const indexMaxLinesInput = document.getElementById("indexMaxLinesInput");
+    const startIndexBtn = document.getElementById("startIndexBtn");
+    const startIndexSpinnerEl = document.getElementById("startIndexSpinner");
+    const searchModeSelect = document.getElementById("searchModeSelect");
+    const searchPatternInput = document.getElementById("searchPatternInput");
+    const searchFromLineInput = document.getElementById("searchFromLineInput");
+    const searchMaxMatchesInput = document.getElementById("searchMaxMatchesInput");
+    const runSearchBtn = document.getElementById("runSearchBtn");
+    const searchSpinnerEl = document.getElementById("searchSpinner");
+    const searchSummaryEl = document.getElementById("searchSummary");
+    const searchResultsListEl = document.getElementById("searchResultsList");
     const initMbInput = document.getElementById("initMbInput");
     const updateMbInput = document.getElementById("updateMbInput");
     const maxRetainedMbInput = document.getElementById("maxRetainedMbInput");
@@ -590,6 +720,8 @@
 
     const actionSpinnerMap = {
         reloadTargets: reloadTargetsSpinnerEl,
+        startIndex: startIndexSpinnerEl,
+        search: searchSpinnerEl,
         seek: seekSpinnerEl,
         seekLine: seekLineSpinnerEl,
         prev: prevSpinnerEl,
@@ -953,6 +1085,207 @@
         }
     }
 
+    function renderSearchResults(matches, { fromLine = 1, limitReached = false, errorMessage = null } = {}) {
+        searchResultsListEl.innerHTML = "";
+
+        if (errorMessage) {
+            searchSummaryEl.textContent = errorMessage;
+            return;
+        }
+
+        if (!Array.isArray(matches) || matches.length === 0) {
+            searchSummaryEl.textContent = `${fromLine}行目以降: 一致する行はありませんでした`;
+            return;
+        }
+
+        searchSummaryEl.textContent = limitReached
+            ? `${fromLine}行目以降: ${matches.length}件ヒット（上限到達のため打ち切り）`
+            : `${fromLine}行目以降: ${matches.length}件ヒット`;
+
+        for (const item of matches) {
+            const lineNo = Number(item.lineNumber);
+            const truncated = Boolean(item.truncatedForSearch);
+            const preview = typeof item.preview === "string" ? item.preview : "";
+
+            const btn = document.createElement("button");
+            btn.type = "button";
+            btn.className = "search-result-item";
+            btn.disabled = isControlsLocked();
+
+            const lineSpan = document.createElement("span");
+            lineSpan.className = "search-result-line";
+            lineSpan.textContent = `${lineNo}行目`;
+            btn.appendChild(lineSpan);
+
+            if (truncated) {
+                const badge = document.createElement("span");
+                badge.className = "search-result-badge";
+                badge.textContent = "1MB超";
+                btn.appendChild(badge);
+            }
+
+            const previewSpan = document.createElement("span");
+            previewSpan.className = "search-result-preview";
+            previewSpan.textContent = preview;
+            btn.appendChild(previewSpan);
+
+            btn.addEventListener("click", async () => {
+                if (!editor || isBusy || autoReadEnabled) return;
+                const safeLine = Math.max(1, lineNo);
+                seekLineInputEl.value = String(safeLine);
+                await runSeekLine();
+                if (editor) {
+                    const targetModelLine = Math.max(1, safeLine - startLineNumber + 1);
+                    const maxLine = Math.max(1, getModelLineCount());
+                    const revealLine = Math.min(targetModelLine, maxLine);
+                    editor.revealLineInCenter(revealLine);
+                    editor.setPosition({ lineNumber: revealLine, column: 1 });
+                    editor.focus();
+                }
+            });
+
+            searchResultsListEl.appendChild(btn);
+        }
+    }
+
+    function getIndexMaxLinesConfig() {
+        const num = Math.floor(Number(indexMaxLinesInput.value));
+        const safe = (!Number.isFinite(num) || num < 1)
+            ? DEFAULT_INDEX_MAX_LINES
+            : Math.min(MAX_INDEX_MAX_LINES, num);
+        indexMaxLinesInput.value = String(safe);
+        return safe;
+    }
+
+    async function runIndexKick() {
+        if (!editor || isBusy || autoReadEnabled) return;
+
+        const targetId = getSelectedTargetId();
+        if (!targetId) {
+            setStatusMessage("監視対象が選択されていません", true);
+            return;
+        }
+
+        const maxLines = getIndexMaxLinesConfig();
+        isBusy = true;
+        activeActionKey = "startIndex";
+        setStatusMessage("", false);
+        render();
+
+        try {
+            const params = {
+                mode: "index",
+                target: targetId,
+                maxLines: String(maxLines)
+            };
+            if (baseSizeWhenMemorized !== null && baseSizeWhenMemorized !== undefined) {
+                params.snapshotSize = String(baseSizeWhenMemorized);
+            }
+            if (typeof baseHash === "string" && baseHash.length > 0) {
+                params.snapshotHash = baseHash;
+            }
+            if (typeof baseByteLengthWhenMemorized === "number") {
+                params.snapshotHashBytes = String(baseByteLengthWhenMemorized);
+            }
+
+            const qs = new URLSearchParams(params).toString();
+            const res = await fetch(`${ENDPOINT}?${qs}`);
+            let json = {};
+            try {
+                json = await res.json();
+            } catch (e) {
+                json = {};
+            }
+
+            if (res.status === 409 || json.replaced === true) {
+                throw new FileReplacedError(json.reason || "file_replaced", json);
+            }
+
+            if (!res.ok) {
+                throw new Error(json.error || `HTTP ${res.status}`);
+            }
+
+            syncBaselineFromResponse(json);
+            applyTotalBytes(json.fileSize);
+
+            const accepted = Boolean(json.accepted);
+            const respMaxLines = typeof json.maxLines === "number" ? json.maxLines : maxLines;
+            if (accepted) {
+                render(`[${targetId}] インデックス作成を開始しました（最大 ${respMaxLines} 行）`);
+            } else {
+                render(`[${targetId}] すでにインデックス作成中のため開始を見送りました`);
+            }
+        } catch (err) {
+            if (err instanceof FileReplacedError) {
+                handleFileReplaced(err);
+                return;
+            }
+            setStatusMessage(`インデックス開始エラー: ${err.message}`, true);
+        } finally {
+            isBusy = false;
+            activeActionKey = null;
+            render();
+        }
+    }
+
+    function getSelectedSearchMode() {
+        return searchModeSelect.value === "indexSearch" ? "indexSearch" : "search";
+    }
+
+    async function runSearch() {
+        if (!editor || isBusy) return;
+
+        const searchMode = getSelectedSearchMode();
+        const query = searchPatternInput.value;
+        if (!query || !query.trim()) {
+            renderSearchResults([], { errorMessage: "検索語句または正規表現を入力してください" });
+            searchPatternInput.focus();
+            return;
+        }
+
+        const fromLineRaw = Math.floor(Number(searchFromLineInput.value));
+        const fromLine = Number.isFinite(fromLineRaw) && fromLineRaw >= 1 ? fromLineRaw : 1;
+        searchFromLineInput.value = String(fromLine);
+
+        const maxRaw = Math.floor(Number(searchMaxMatchesInput.value));
+        const maxMatches = Number.isFinite(maxRaw) && maxRaw >= 1 ? Math.min(2000, maxRaw) : 200;
+        searchMaxMatchesInput.value = String(maxMatches);
+
+        isBusy = true;
+        activeActionKey = "search";
+        setStatusMessage("", false);
+        render();
+
+        try {
+            const data = await callSliceApi({
+                mode: searchMode,
+                q: query,
+                fromLine: String(fromLine),
+                maxMatches: String(maxMatches)
+            }, { includeBaseline: true });
+
+            syncBaselineFromResponse(data);
+            applyTotalBytes(data.fileSize);
+
+            const matches = Array.isArray(data.matches) ? data.matches : [];
+            const limitReached = Boolean(data.limitReached);
+            const modeLabel = searchMode === "indexSearch" ? "Luceneインデックス検索" : "正規表現検索";
+            renderSearchResults(matches, { fromLine, limitReached });
+            render(`[${modeLabel}] ${fromLine}行目以降を検索（${matches.length}件ヒット）`);
+        } catch (err) {
+            if (err instanceof FileReplacedError) {
+                handleFileReplaced(err);
+                return;
+            }
+            renderSearchResults([], { fromLine, errorMessage: `検索エラー: ${err.message}` });
+            setStatusMessage(`検索エラー: ${err.message}`, true);
+        } finally {
+            isBusy = false;
+            activeActionKey = null;
+            render();
+        }
+    }
+
     function setStatusMessage(msg = "", isError = false) {
         statusNoteEl.classList.toggle("error", isError);
         statusNoteEl.textContent = msg;
@@ -1163,6 +1496,7 @@
         startLineNumber = 1;
         totalBytes = 0;
         knownTotalLines = null;
+        renderSearchResults([], { errorMessage: "未検索" });
 
         if (autoReadEnabled) {
             autoReadEnabled = false;
@@ -1342,6 +1676,14 @@
         targetSelect.disabled = locked;
         reloadTargetsBtn.disabled = locked;
         gearSettingsBtn.disabled = locked;
+        toggleSearchBtn.disabled = locked;
+        indexMaxLinesInput.disabled = locked;
+        startIndexBtn.disabled = locked;
+        searchModeSelect.disabled = locked;
+        searchPatternInput.disabled = locked;
+        searchFromLineInput.disabled = locked;
+        searchMaxMatchesInput.disabled = locked;
+        runSearchBtn.disabled = locked;
         initMbInput.disabled = locked;
         updateMbInput.disabled = locked;
         maxRetainedMbInput.disabled = locked;
@@ -1360,6 +1702,10 @@
         wordWrapCheckbox.disabled = locked;
         loadHeadBtn.disabled = locked;
         loadTailBtn.disabled = locked;
+
+        for (const el of searchResultsListEl.querySelectorAll(".search-result-item")) {
+            el.disabled = locked;
+        }
 
         updateBusyButtonSpinners();
         updateTailButtonVisual();
@@ -2177,6 +2523,7 @@
         startLineNumber = 1;
         totalBytes = 0;
         knownTotalLines = null;
+        renderSearchResults([], { errorMessage: "未検索" });
         resetEditorValue("", { scrollToEnd: false });
         await runInit("head");
         startSizePolling();
@@ -2187,6 +2534,33 @@
         const isOpen = settingsDrawer.classList.toggle("is-open");
         gearSettingsBtn.classList.toggle("gear-open", isOpen);
         gearSettingsBtn.setAttribute("aria-expanded", String(isOpen));
+    });
+
+    toggleSearchBtn.addEventListener("click", () => {
+        const isOpen = searchDrawer.classList.toggle("is-open");
+        toggleSearchBtn.classList.toggle("search-open", isOpen);
+        toggleSearchBtn.setAttribute("aria-expanded", String(isOpen));
+        if (isOpen) {
+            searchPatternInput.focus();
+        }
+    });
+
+    startIndexBtn.addEventListener("click", runIndexKick);
+
+    indexMaxLinesInput.addEventListener("keydown", (e) => {
+        if (e.key === "Enter") {
+            e.preventDefault();
+            runIndexKick();
+        }
+    });
+
+    runSearchBtn.addEventListener("click", runSearch);
+
+    searchPatternInput.addEventListener("keydown", (e) => {
+        if (e.key === "Enter") {
+            e.preventDefault();
+            runSearch();
+        }
     });
 
     maxTokenLineLengthInput.addEventListener("change", () => {
